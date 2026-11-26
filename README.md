@@ -115,7 +115,7 @@ Effect.runPromise(runnable)
 **Comprehensive documentation is now available** following the [Diátaxis framework](https://diataxis.fr/) for better learning and reference:
 
 ### 🎓 New to Spider?
-Start with our **[Tutorial](./docs/tutorial/getting-started.md)** - a hands-on guide that takes you from installation to building advanced scrapers.
+Start with our **[Tutorial](./docs/tutorials/getting-started.md)** - a hands-on guide that takes you from installation to building advanced scrapers.
 
 ### 📋 Need to solve a specific problem?
 Check our **[How-to Guides](./docs/how-to/)** for targeted solutions:
@@ -930,7 +930,7 @@ MIT License - see [LICENSE](LICENSE) file for details.
 
 All documentation is organized in the [`/docs`](./docs/) directory following the [Diátaxis framework](https://diataxis.fr/):
 
-- **🎓 [Tutorial](./docs/tutorial/)** - Learning-oriented lessons for getting started
+- **🎓 [Tutorial](./docs/tutorials/)** - Learning-oriented lessons for getting started
 - **📋 [How-to Guides](./docs/how-to/)** - Problem-solving guides for specific tasks
 - **📚 [Reference](./docs/reference/)** - Technical reference and API documentation  
 - **🧠 [Explanation](./docs/explanation/)** - Understanding-oriented documentation
@@ -941,7 +941,7 @@ All documentation is organized in the [`/docs`](./docs/) directory following the
 
 - [GitHub Issues](https://github.com/jambudipa/spider/issues) - Bug reports and feature requests
 - [Documentation](./docs/) - Comprehensive guides and reference material
-- [Tutorial](./docs/tutorial/getting-started.md) - Step-by-step learning guide
+- [Tutorial](./docs/tutorials/getting-started.md) - Step-by-step learning guide
 
 ---
 

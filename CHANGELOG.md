@@ -1,5 +1,36 @@
 # @jambudipa/spider
 
+## 0.18.0
+
+### Minor Changes
+
+- Fix the 25 defects in the bug register (`docs/bugs.md`).
+
+  **Breaking**
+  - `maxConcurrentRequests` and `maxRequestsPerSecondPerDomain` are removed from `makeSpiderConfig`; `maxConcurrentRequests` is removed from `RateLimitMiddleware.create`. They were never read.
+  - `SPIDER_DEFAULTS.FETCH_TIMEOUT`, `FETCH_RETRY_COUNT`, and `SpiderLinkExtractionOptions.useEnhancedExtraction` / `replaceBasicExtraction` are removed. They were never read.
+  - `respectNoFollow` (default `true`) now acts: `rel="nofollow"` links and the links of a robots-meta `nofollow` page are not queued.
+  - `SpiderSchedulerService.layer` now requires `SpiderConfig`; provide it below the layer.
+  - `maxDepth: 0` crawls the start URLs only, and `maxPages` below 1 throws `ConfigError`.
+  - `crawl`'s error channel adds `ConfigError`, `StateError` and the sink's error. `ISpider` drops `getVisitedUrls`; `IMiddlewareManager.processException` returns `Option`.
+
+  **Fixed**
+  - `resume` loads state through its persistence and crawls the pending requests; `crawl` takes `saveState: { key, persistence }` to save progress.
+  - Saved state decodes in the file, Redis and Postgres backends.
+  - The `middleware` option runs around every fetch; `processException` stops at the first recovery.
+  - `robots.txt` applies the group for the spider's user agent.
+  - `extractData` applies to every crawled page; `followRedirects: false` returns the 3xx response.
+  - `crawl` returns `totalDomains` and `totalPages`; page counts and `SpiderStoppedEvent.totalPages` are correct, and `PageScrapedEvent` fires once per page.
+  - A defect in a fetch becomes a `CrawlResultError` with kind `other`; a dead worker emits `SpiderErrorEvent`.
+  - The scheduler dequeues by priority.
+  - A logger provided inside `SpiderService.layer` now reaches crawl logs.
+
+- 3bed3ad: Move to stable Effect 4.1.
+
+  **Breaking**
+  - The `effect` peer dependency is now `^4.1.6` (was `4.0.0-rc.112`). Upgrade `effect` in your project.
+  - Node.js `^22.19.0 || ^24.0.0 || >=26.0.0` is required, the floor Effect 4.1 documents. The Vite build targets Node 22.
+
 ## 0.16.1
 
 ### Patch Changes

@@ -123,7 +123,6 @@ Keep these points in mind when you read events:
 
 - Workers wait for `emit` to finish before they continue. A slow `emit` slows the crawl, so hand slow work, such as a network call, to a queue or a forked fiber.
 - `DomainComplete.pagesScraped` and `SpiderComplete.details.totalPages` count every URL the domain accepted for crawling, including URLs that `robots.txt` then refused. Above, `totalPages` is 4 and three pages were fetched. Use `pagesAttempted` or count `PageScraped` events when you need fetched pages.
-- When `maxPages` stops a domain, Spider emits `PageScraped` a second time for the last page. De-duplicate on `url` if you count pages from `PageScraped`.
 - For a `RobotsBlocked` event, read `reason` before you conclude that the site disallowed you. See [How to handle robots.txt](handle-robots-txt.md).
 
 ## Route Spider's log lines

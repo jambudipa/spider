@@ -42,7 +42,7 @@ export interface ResumabilityConfig {
   strategy: 'full-state' | 'delta' | 'hybrid' | 'auto';
   /** Storage backend implementation */
   backend: StorageBackend;
-  /** Configuration for hybrid strategy (only used when strategy is 'hybrid') */
+  /** Configuration for the hybrid strategy; used for 'hybrid', and for 'auto' when it selects hybrid */
   hybridConfig?: HybridPersistenceConfig;
 }
 
@@ -142,7 +142,7 @@ export class ResumabilityService extends Context.Service<ResumabilityService>()(
          * Restore spider state from persistent storage.
          *
          * @param key - State key identifying the session to restore
-         * @returns Effect containing the restored state, or null if not found
+         * @returns Effect containing an Option of the restored state; Option.none when no state exists
          */
         restore: (key: SpiderStateKey) =>
           Effect.gen(function* () {

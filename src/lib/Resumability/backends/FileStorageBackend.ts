@@ -54,8 +54,8 @@ const SnapshotDataJsonSchema = Schema.fromJsonString(SnapshotData, { space: 2 })
  *       state.json        # Full state
  *       snapshot.json     # Latest snapshot
  *       deltas/
- *         0001.json       # Delta files
- *         0002.json
+ *         000001.json     # Delta files, sequence padded to 6 digits
+ *         000002.json
  *         ...
  * ```
  *
@@ -156,7 +156,13 @@ export class FileStorageBackend implements StorageBackend {
     });
   };
 
-  /** Loads a complete state, and returns none when the session has no state file. */
+  /**
+   * Loads a complete state, and returns none when the session has no state file.
+   *
+   * A state file that `saveState` wrote currently fails to decode, because the
+   * JSON schema has no codec for the state's Date fields; the call then fails
+   * with `PersistenceError`.
+   */
   loadState = (
     key: SpiderStateKey
   ): Effect.Effect<Option.Option<SpiderState>, PersistenceError> => {
@@ -507,7 +513,12 @@ export class FileStorageBackend implements StorageBackend {
     });
   };
 
-  /** Returns only directories that contain a valid complete state document. */
+  /**
+   * Returns only directories whose state document decodes.
+   *
+   * Saved state currently fails to decode (no JSON codec for its Date fields),
+   * so this always returns `[]`.
+   */
   listSessions = (): Effect.Effect<SpiderStateKey[], PersistenceError> => {
     const self = this;
     return Effect.gen(function* () {

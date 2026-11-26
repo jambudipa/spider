@@ -104,6 +104,24 @@ describe('URL Deduplication', () => {
       expect(result.stats.total).toBe(4);
     });
 
+    it('should keep the input order of the kept URLs when domains hash in a different order', () => {
+      const urls = [
+        'https://zeta.com', 'https://alpha.com', 'https://mid.org',
+        'https://b.net', 'https://q.io', 'https://c.dev',
+        'https://www.alpha.com', 'https://example.co.uk'
+      ].map((url) => ({ url }));
+
+      const result = runTestSync(
+        deduplicateUrls(urls, { ...DEFAULT_DEDUPLICATION_STRATEGY, wwwHandling: 'prefer-www' })
+      );
+
+      // A replaced variant takes the slot of the URL it replaces.
+      expect(result.deduplicated.map((u) => u.url)).toEqual([
+        'https://zeta.com', 'https://www.alpha.com', 'https://mid.org',
+        'https://b.net', 'https://q.io', 'https://c.dev', 'https://example.co.uk'
+      ]);
+    });
+
     it('should preserve metadata for kept URLs', () => {
       const urls = [
         { url: 'https://example.com', metadata: { id: 1 } },

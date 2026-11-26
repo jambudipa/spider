@@ -387,7 +387,7 @@ original input objects, not normalised copies.
 
 | Field | Contract |
 | --- | --- |
-| `deduplicated` | The kept items. |
+| `deduplicated` | The kept items, in the order their keys first appear in `urls`. A replacing variant takes the slot of the URL it replaces. |
 | `skipped` | Each dropped URL with a reason: `'Duplicate of: <kept url>'`, `'Replaced by preferred variant: <url>'`, or `'Invalid URL: <message>'`. |
 | `stats.total` | The number of input items. |
 | `stats.unique` | The number of kept items. |

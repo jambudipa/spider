@@ -155,7 +155,11 @@ export const normalizeUrl = (
   });
 
 /**
- * Deduplicate a list of URLs with metadata
+ * Deduplicate a list of URLs with metadata.
+ *
+ * The kept URLs come back in the order their keys first appear in `urls`, so a
+ * caller's priority order survives. A preferred `www` variant takes the slot of
+ * the URL it replaces.
  */
 export const deduplicateUrls = (
   urls: UrlWithMetadata[],
@@ -172,6 +176,9 @@ export const deduplicateUrls = (
 }> =>
   Effect.gen(function* () {
     let domainMap = HashMap.empty<string, UrlWithMetadata>();
+    // HashMap iterates in hash order, so the first-seen order of keys is kept
+    // apart. A preferred variant replaces its value but keeps its slot.
+    const keyOrder: string[] = [];
     const skipped: Array<{ url: string; reason: string }> = [];
     let invalidCount = 0;
 
@@ -196,6 +203,7 @@ export const deduplicateUrls = (
 
       if (Option.isNone(existingOption)) {
         domainMap = HashMap.set(domainMap, key, urlObj);
+        keyOrder.push(key);
       } else {
         const existing = existingOption.value;
         let shouldReplace = false;
@@ -218,7 +226,9 @@ export const deduplicateUrls = (
       }
     }
 
-    const deduplicated = Array.from(HashMap.values(domainMap));
+    const deduplicated = keyOrder.flatMap((key) =>
+      Option.toArray(HashMap.get(domainMap, key))
+    );
 
     return {
       deduplicated,

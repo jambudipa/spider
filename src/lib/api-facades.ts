@@ -50,20 +50,16 @@ export interface ISpider {
    *
    * @param urlString - The starting URL for crawling
    * @param sink - Sink to process crawl results as they're produced
-   * @returns Effect containing the crawl's page total and completion flag
+   * @returns Effect containing the crawl's totals; it fails with the sink's
+   * error `E`, or a `string`
    */
-  crawl<A, E, R>(
+  crawl<A, L, E>(
     _urlString: string,
-    _sink: Sink.Sink<A, CrawlResult, E, R>
-  ): Effect.Effect<{ totalPages: number; completed: boolean }, Error>;
-
-  /**
-   * Declared for a list of visited URLs. SpiderService does not implement
-   * this member.
-   *
-   * @returns Effect containing array of visited URLs, on an implementation that provides it
-   */
-  getVisitedUrls(): Effect.Effect<string[]>;
+    _sink: Sink.Sink<A, CrawlResult, L, E>
+  ): Effect.Effect<
+    { completed: boolean; totalDomains: number; totalPages: number },
+    string | E
+  >;
 }
 
 /**

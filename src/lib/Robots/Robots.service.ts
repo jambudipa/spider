@@ -31,6 +31,9 @@ export interface RobotsRule {
 /**
  * Parsed `robots.txt` rules for a specific user agent.
  *
+ * {@link RobotsService} always parses for the `*` agent, so these rules come
+ * from the `*` group only.
+ *
  * Rules are kept in publication order and matched by longest-pattern
  * precedence, so both `Allow` and `Disallow` are retained.
  *
@@ -246,8 +249,8 @@ const decidePath = (
  * - Follows the Robots Exclusion Standard (RFC 9309)
  * - Supports `User-agent`, `Allow`, `Disallow`, and `Crawl-delay`
  * - Supports the `*` and `$` path wildcards
- * - Handles wildcard (`*`) user agent specifications
- * - Case-insensitive user agent matching
+ * - Applies only the wildcard (`*`) user-agent group; a group that names
+ *   the spider's own user agent is ignored
  *
  * @example
  * ```typescript

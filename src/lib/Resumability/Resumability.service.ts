@@ -57,27 +57,31 @@ export interface ResumabilityConfig {
  *
  * @example
  * ```typescript
- * // File-based full state persistence
- * const resumabilityLayer = ResumabilityService.fromConfig({
- *   strategy: 'full-state',
- *   backend: new FileStorageBackend('./spider-state')
- * });
+ * // `fromConfig` returns an Effect that yields a configured service;
+ * // wrap it in `Layer.effect` to provide it.
+ * const fileResumability = Layer.effect(
+ *   ResumabilityService,
+ *   ResumabilityService.fromConfig({
+ *     strategy: 'full-state',
+ *     backend: new FileStorageBackend('./spider-state')
+ *   })
+ * );
  *
- * // Redis-based hybrid persistence
- * const resumabilityLayer = ResumabilityService.fromConfig({
- *   strategy: 'hybrid',
- *   backend: new RedisStorageBackend(redisClient),
- *   hybridConfig: {
- *     snapshotInterval: 1000,
- *     maxDeltasBeforeSnapshot: 500
- *   }
- * });
- *
- * // Auto-selected strategy based on backend
- * const resumabilityLayer = ResumabilityService.fromConfig({
- *   strategy: 'auto',
- *   backend: new PostgresStorageBackend(pgClient)
- * });
+ * // PostgreSQL with hybrid persistence (deltas plus periodic snapshots)
+ * const pgResumability = Layer.effect(
+ *   ResumabilityService,
+ *   ResumabilityService.fromConfig({
+ *     strategy: 'hybrid',
+ *     backend: new PostgresStorageBackend(pgClient),
+ *     hybridConfig: {
+ *       snapshotInterval: 1000,
+ *       maxDeltasBeforeSnapshot: 500,
+ *       compactionEnabled: true,
+ *       batchDeltas: true,
+ *       deltaBatchSize: 10
+ *     }
+ *   })
+ * );
  * ```
  *
  * @group Services
@@ -255,12 +259,14 @@ export class ResumabilityService extends Context.Service<ResumabilityService>()(
   );
 
   /**
-   * Create a ResumabilityService layer from configuration.
+   * Build a ResumabilityService and configure it with `config`.
    *
-   * This is the primary way to create and configure the ResumabilityService.
+   * This returns an Effect, not a Layer. Wrap it in
+   * `Layer.effect(ResumabilityService, ResumabilityService.fromConfig(config))`
+   * to provide the configured service to a crawl.
    *
    * @param config - Resumability configuration
-   * @returns Effect layer providing the configured ResumabilityService
+   * @returns Effect that yields the configured ResumabilityService
    */
   static fromConfig = (config: ResumabilityConfig) =>
     Effect.gen(function* () {

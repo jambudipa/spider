@@ -41,7 +41,7 @@ A powerful, Effect-based web crawling framework for modern TypeScript applicatio
 - ✅ **Core Functionality**: All web scraping scenarios working
 - ✅ **Type Safety**: Full TypeScript compilation without errors
 - ✅ **Build System**: Package builds successfully for distribution
-- ✅ **Test Suite**: 433 unit and integration tests passing (29 files); 15 live scenario files run in CI
+- ✅ **Test Suite**: 466 unit and integration tests passing (37 files); 15 live scenario files run in CI
 - ✅ **Code Quality**: Strict ESLint and Effect checks pass with zero diagnostics
 
 ## ✨ Key Features

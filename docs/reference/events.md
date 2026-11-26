@@ -34,7 +34,7 @@ sources: [src/lib/Logging/SpiderEventSink.ts, src/lib/Spider/Spider.service.ts]
 | [`DomainRetryScheduledEvent`](#domainretryscheduledevent) | `'DomainRetryScheduled'` | For each domain chosen for a retry pass |
 | [`SpiderStoppedEvent`](#spiderstoppedevent) | `'SpiderStopped'` | When an external stop signal resolves in interrupt mode |
 | [`SpiderCompleteEvent`](#spidercompleteevent) | `'SpiderComplete'` | When `crawl` or `resume` finishes |
-| [`SpiderErrorEvent`](#spidererrorevent) | `'SpiderError'` | Declared; `SpiderService` does not emit it |
+| [`SpiderErrorEvent`](#spidererrorevent) | `'SpiderError'` | A worker fiber died with a defect |
 
 Every event class extends `Data.TaggedClass`, so instances have structural equality and a
 read-only `_tag`. Construct one with `new EventClass({ ...fields })`.
@@ -191,13 +191,15 @@ The spider finished a crawl or a resume.
 
 ## SpiderErrorEvent
 
-The spider ended with an error. The class is part of the union, but `SpiderService` does not
-emit it. Crawl failures reach you as `CrawlResultError` values in the sink, or as the failure
-of the `crawl` Effect.
+A worker fiber ended with a cause that is not an interruption, for example a defect thrown by
+your `SpiderEventSink` or by the extraction code. The worker stops; the other workers of the
+domain continue, and the domain still emits `DomainCompleteEvent`. The crawl emits one event
+for each dead worker. Fetch failures, including a defect inside the `HttpAdapter`, do not
+emit it: they reach the sink as `CrawlResultError` values.
 
 | Field | Type | Contract |
 | --- | --- | --- |
-| `details` | `Record<string, unknown>` (optional) | Free-form context. |
+| `details` | `Record<string, unknown>` (optional) | `domain`: the domain the worker crawled. `cause`: the pretty-printed cause. |
 
 ## SpiderStoppedEvent
 

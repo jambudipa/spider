@@ -60,6 +60,7 @@ import {
   RobotsBlockedEvent,
   SpiderCompleteEvent,
   SpiderEventSink,
+  SpiderErrorEvent,
   SpiderStartEvent,
   SpiderStoppedEvent,
   StartUrlChosenEvent,
@@ -2402,12 +2403,35 @@ const makeSpiderService = (config: SpiderConfigService) =>
             const failureDetectorFiber = yield* Effect.forkChild(failureDetector);
 
             // Wait for all workers to complete. In interrupt mode workers may
-            // be interrupted by the grace period enforcer; Effect.ignore only
-            // catches typed errors, so we use catchAllCause which also absorbs
-            // interruptions. In drain mode workers exit cleanly so this is a no-op.
+            // be interrupted by the grace period enforcer; that is expected
+            // and stays silent. Any other cause (a defect in a sink, the
+            // extractor, or the worker loop itself) ended a worker early:
+            // report it as a SpiderErrorEvent instead of dropping it.
             yield* Effect.all(
               workerFibers.map((f) =>
-                Fiber.join(f).pipe(Effect.catchCause(() => Effect.void))
+                Fiber.join(f).pipe(
+                  Effect.catchCause((cause) =>
+                    Cause.hasInterruptsOnly(cause)
+                      ? Effect.void
+                      : Effect.gen(function* () {
+                          const pretty = Cause.pretty(cause);
+                          yield* Effect.logError('worker died').pipe(
+                            Effect.annotateLogs({
+                              event: 'worker_died',
+                              domain,
+                              cause: pretty,
+                            })
+                          );
+                          yield* events.emit(
+                            new SpiderErrorEvent({
+                              details: { domain, cause: pretty },
+                            })
+                          );
+                          // A sink that also dies on SpiderError must not
+                          // take the domain's completion down with it.
+                        }).pipe(Effect.catchCause(() => Effect.void))
+                  )
+                )
               ),
               { concurrency: 'unbounded' }
             );

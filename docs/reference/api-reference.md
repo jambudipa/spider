@@ -302,7 +302,7 @@ Full reference: [Events](events.md).
 | `SpiderEvent` | type | Union of every domain event; narrow on `_tag`. |
 | `SpiderStartEvent` | class | The spider started (`_tag: 'SpiderStart'`). |
 | `SpiderCompleteEvent` | class | The spider completed (`_tag: 'SpiderComplete'`). |
-| `SpiderErrorEvent` | class | The spider ended with an error (`_tag: 'SpiderError'`). |
+| `SpiderErrorEvent` | class | A worker died with a defect (`_tag: 'SpiderError'`). |
 | `SpiderStoppedEvent` | class | An external abort stopped the whole spider. |
 | `DomainStartEvent` | class | Crawling started for a domain. |
 | `DomainCompleteEvent` | class | A domain finished a pass, with `reason` and `cycle`. |

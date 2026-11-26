@@ -23,9 +23,10 @@ export class SpiderCompleteEvent extends Data.TaggedClass('SpiderComplete')<{
 }> {}
 
 /**
- * Spider lifecycle ended with an error.
+ * A worker fiber died with a cause that is not an interruption.
  *
- * Not emitted by the crawl: a failed crawl produces no `SpiderErrorEvent`.
+ * `details.domain` names the domain and `details.cause` holds the
+ * pretty-printed cause. Fetch failures arrive as `CrawlResultError` instead.
  *
  * @group Observability
  * @public

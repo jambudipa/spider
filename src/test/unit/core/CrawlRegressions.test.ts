@@ -243,4 +243,37 @@ describe('crawl regressions (docs/bugs.md)', () => {
     );
     expect(byPath).toEqual({ '/': 'ok', '/boom': 'other', '/ok': 'ok' });
   });
+
+  it('should emit SpiderErrorEvent when a worker dies outside the fetch (bug 12)', async () => {
+    serveSite({ '/': page('home') });
+    const events = await Effect.runPromise(Ref.make<SpiderEvent[]>([]));
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const spider = yield* SpiderService;
+        return yield* spider.crawl('https://bug12.test/', Sink.drain);
+      }).pipe(
+        Effect.provide(
+          SpiderService.layer.pipe(
+            Layer.provideMerge(
+              Layer.mergeAll(
+                SpiderConfig.layerWith(
+                  makeSpiderConfig({ ignoreRobotsTxt: true, requestDelayMs: 0, maxConcurrentWorkers: 1 })
+                ),
+                Layer.succeed(SpiderEventSink, {
+                  emit: (event) =>
+                    event._tag === 'PageScraped'
+                      ? Effect.die(new Error('sink bug'))
+                      : Ref.update(events, (xs) => [...xs, event]),
+                })
+              )
+            )
+          )
+        )
+      )
+    );
+    const errors = ofTag(await Effect.runPromise(Ref.get(events)), 'SpiderError');
+    expect(errors).toHaveLength(1);
+    expect(errors[0]?.details).toMatchObject({ domain: 'bug12.test' });
+    expect(String(errors[0]?.details?.cause)).toContain('sink bug');
+  });
 });

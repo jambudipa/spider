@@ -408,7 +408,7 @@ program.pipe(
 
 ### 2. Domain events (`SpiderEventSink`)
 
-Typed lifecycle and progress signals — `SpiderStart`, `SpiderComplete`, `DomainStart`, `DomainComplete`, `PageScraped` and others — are emitted to a `SpiderEventSink`. (`SpiderError` is declared in the union, but the crawl does not emit it.) The default sink (`SpiderEventSinkNoop`) discards them. Subscribe by providing your own:
+Typed lifecycle and progress signals — `SpiderStart`, `SpiderComplete`, `DomainStart`, `DomainComplete`, `PageScraped` and others — are emitted to a `SpiderEventSink`. (`SpiderError` reports a worker that died with a defect.) The default sink (`SpiderEventSinkNoop`) discards them. Subscribe by providing your own:
 
 <!-- snippet-check: context
 {

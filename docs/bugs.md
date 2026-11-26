@@ -35,7 +35,6 @@ semantics.
 
 | # | Severity | Location | Behaviour | Consequence |
 | --- | --- | --- | --- | --- |
-| 12 | Medium | `src/lib/Logging/SpiderEventSink.ts` (`SpiderErrorEvent`) | Declared in the `SpiderEvent` union, but nothing constructs it. | A sink that waits for `SpiderError` never sees one. |
 
 ### Configuration that is stored but never read
 
@@ -66,6 +65,7 @@ semantics.
 
 | Location | Defect | Commit |
 | --- | --- | --- |
+| `src/lib/Logging/SpiderEventSink.ts` (`SpiderErrorEvent`) | #12: `SpiderErrorEvent` was declared but never constructed. The crawl now emits it when a worker fiber dies with a non-interrupt cause. Regression test added. | `main` |
 | `src/lib/Spider/Spider.service.ts:2382` | #7: A cause that mixed a typed fetch failure with a defect, or a pure defect, ended the worker with no result. The fetch now maps it to `CrawlResultError` with `kind: 'other'`. Regression test added. | `main` |
 | `src/lib/Spider/Spider.service.ts:883` | #11: `crawl` resolved to `{ completed: true }` only; it now also returns `totalDomains` and `totalPages`. Regression test added. | `main` |
 | `src/lib/Spider/Spider.service.ts:505` | #14: `SpiderStoppedEvent.totalPages` was hard-coded to `0`. Regression test added. | `main` |

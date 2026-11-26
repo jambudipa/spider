@@ -20,7 +20,7 @@ import {
   SpiderRequest,
   SpiderResponse,
 } from './Middleware/SpiderMiddleware.js';
-import { MiddlewareError } from './errors/effect-errors.js';
+import { ConfigurationError, MiddlewareError } from './errors/effect-errors.js';
 
 /**
  * The main Spider service interface for web crawling.
@@ -118,14 +118,14 @@ export interface ISpiderScheduler {
    * @param priority - Optional priority (default: 0); higher values are dequeued first
    * @returns Effect containing boolean indicating if task was added (false if duplicate)
    */
-  enqueue(_request: CrawlTask, _priority?: number): Effect.Effect<boolean>;
+  enqueue(_request: CrawlTask, _priority?: number): Effect.Effect<boolean, Error>;
 
   /**
    * Retrieves the highest-priority queued task, oldest first within a priority.
    *
    * @returns Effect containing the next priority request
    */
-  dequeue(): Effect.Effect<PriorityRequest>;
+  dequeue(): Effect.Effect<PriorityRequest, Error>;
 
   /**
    * Returns the current number of tasks in the queue.
@@ -140,14 +140,14 @@ export interface ISpiderScheduler {
   /**
    * Returns the current scheduler state for persistence.
    */
-  getState(): Effect.Effect<SpiderState>;
+  getState(): Effect.Effect<SpiderState, ConfigurationError>;
 
   /**
    * Restores the scheduler from a previously saved state.
    *
    * @param state - Complete state to restore from
    */
-  restoreFromState(_state: SpiderState): Effect.Effect<void>;
+  restoreFromState(_state: SpiderState): Effect.Effect<void, Error>;
 
   /**
    * Attempts to restore state from a persistence layer.
@@ -159,7 +159,7 @@ export interface ISpiderScheduler {
   restore(
     _persistence: StatePersistence,
     _stateKey: SpiderStateKey
-  ): Effect.Effect<boolean>;
+  ): Effect.Effect<boolean, Error>;
 }
 
 /**

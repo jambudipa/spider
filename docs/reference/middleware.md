@@ -463,7 +463,7 @@ These type-only interfaces describe the service shapes without the Effect servic
 | Interface | Describes | Contract |
 | --- | --- | --- |
 | `ISpider` | The crawl service | `crawl(urlString, sink): Effect<{ completed: boolean; totalDomains: number; totalPages: number }, string \| E>`, where `E` is the sink's error. This is a reduced view; the full contract of `SpiderService` is in [Spider](./spider.md). |
-| `ISpiderScheduler` | The scheduler service | `configurePersistence`, `clearPersistence`, `enqueue`, `dequeue`, `size`, `isEmpty`, `getState`, `restoreFromState` and `restore`. The facade declares `getState(): Effect<SpiderState>` with no error; the service can fail with `ConfigurationError`. See [Scheduler](./scheduler.md). |
+| `ISpiderScheduler` | The scheduler service | `configurePersistence`, `clearPersistence`, `enqueue`, `dequeue`, `size`, `isEmpty`, `getState`, `restoreFromState` and `restore`, with the service's error types. See [Scheduler](./scheduler.md). |
 
 ## Related pages
 

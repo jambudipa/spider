@@ -553,8 +553,6 @@ The optional third argument of `crawl`.
 ```ts
 interface SpiderLinkExtractionOptions {
   readonly linkExtractorConfig?: LinkExtractorConfig
-  readonly useEnhancedExtraction?: boolean
-  readonly replaceBasicExtraction?: boolean
   readonly extractData?: DataExtractionConfig
   readonly externalStopSignal?: Deferred.Deferred<void>
 }
@@ -563,8 +561,6 @@ interface SpiderLinkExtractionOptions {
 | Field | Type | Required | Default | Contract |
 | --- | --- | --- | --- | --- |
 | `linkExtractorConfig` | `LinkExtractorConfig` | No | `{}` | Passed to `LinkExtractorService.extractLinks` for every page. See the [link extractor reference](./link-extractor.md). |
-| `useEnhancedExtraction` | `boolean` | No | `false` (documented) | Declared on the type. The current crawl implementation does not read it. |
-| `replaceBasicExtraction` | `boolean` | No | `true` (documented) | Declared on the type. The current crawl implementation does not read it. |
 | `extractData` | [`DataExtractionConfig`](#dataextractionconfig) | No | — | Applied to every page of the crawl: the start URLs and every page found through their links. The result goes into `pageData.extractedData`. |
 | `externalStopSignal` | `Deferred.Deferred<void>` | No | — | Resolve it to stop the crawl early. It has an effect only when the configuration sets `stopMode` to `'interrupt'`. The spider then emits `SpiderStoppedEvent` with `reason: 'external_abort'`. |
 

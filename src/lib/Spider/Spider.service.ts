@@ -247,16 +247,12 @@ export interface StartUrlEntry {
 /**
  * Optional extraction behavior applied while the spider processes a page.
  *
- * Enable enhanced extraction only when the caller needs extracted link or
- * field data in addition to the crawler's normal URL discovery.
+ * Every field is optional; without them the crawl extracts links with the
+ * default `LinkExtractorConfig` and fills no `extractedData`.
  */
 export interface SpiderLinkExtractionOptions {
   /** Configuration for the LinkExtractorService */
   readonly linkExtractorConfig?: LinkExtractorConfig;
-  /** Not read by the crawl; stored only. The crawl always extracts links with `linkExtractorConfig`. */
-  readonly useEnhancedExtraction?: boolean;
-  /** Not read by the crawl; stored only. The crawl always extracts links with `linkExtractorConfig`. */
-  readonly replaceBasicExtraction?: boolean;
   /** Structured data extraction rules, applied to every page of the crawl */
   readonly extractData?: DataExtractionConfig;
   /**

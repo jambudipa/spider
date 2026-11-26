@@ -14,7 +14,7 @@ semantics.
 
 ## Open
 
-None. Every item that the 2026-11-26 sweep found is fixed or closed below.
+None. Every item that the 2026-11-26 sweep found is fixed below.
 
 ## Fixed
 
@@ -43,7 +43,7 @@ None. Every item that the 2026-11-26 sweep found is fixed or closed below.
 | `src/lib/Middleware/SpiderMiddleware.ts:161` (`MiddlewareManager.processException`) | #21: `MiddlewareManager.processException` let each hook's result replace the previous one, so a later recovery was lost. The chain now stops at the first recovery. Regression test added. | `adeda2e` |
 | `src/lib/api-facades.ts:232` | #22: `IMiddlewareManager.processException` was typed `SpiderResponse | null`; it is now `Option<SpiderResponse>`, as the service returns. Compile-time regression test added. | `708a392` |
 | `src/lib/api-facades.ts:68` | #23: `ISpider` declared a `getVisitedUrls` that `SpiderService` lacks, and typed `crawl`'s error as `Error`. The facade now matches the service. Compile-time regression test added. | `e77c383`, `e0b582e` |
-| `SpiderService.layer` composition | #24: closed without a code change. A `Logger.layer` inside `SpiderService.layer`'s `Layer.provide` cannot reach crawl logs: in Effect v4 the logger is a fiber reference read when the crawl runs, not when the layer is built. Capturing it at build time would override a logger provided at the outermost `Effect.provide`, the documented pattern. A test now pins that pattern. | `917c7e9` |
+| `SpiderService.layer` composition | #24: a `Logger.layer` inside `SpiderService.layer`'s `Layer.provide` did not reach crawl logs. The service now captures a logger or `MinimumLogLevel` provided explicitly while it is built and applies it to `crawl`, `crawlSingle` and `resume`; with none provided, the program's logger still applies. Regression tests cover both placements. | `917c7e9`, this commit |
 | `src/lib/Resumability/backends/PostgresStorageBackend.ts` (`listSessions`) | #25: the row type declared `created_at` as `string`, but the `pg` driver returns a `Date`. It is now `Date \| string`; both forms decode. Covered by the Postgres round-trip test. | `389098d` |
 | `src/lib/SessionValidation/SessionValidation.service.ts` (`readMarker`) | A rejected Playwright probe (for example an unparseable selector) became a defect that `orElseSucceed` could not catch, so `validate` died instead of reporting the marker as unseen. Regression test added. | `4f20b56` |
 | `src/lib/utils/url-deduplication.ts` (`deduplicateUrls`) | Returned kept URLs in `HashMap` hash order, not input order, so the caller's start-URL priority did not decide which domains started first. Regression test added. | `526cc74` |

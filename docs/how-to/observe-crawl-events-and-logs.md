@@ -6,7 +6,7 @@ sources: [src/lib/Logging/SpiderEventSink.ts, src/lib/Spider/Spider.service.ts, 
 
 # How to observe crawl events and logs
 
-> **TL;DR:** Spider has two separate output channels. Typed progress events go to the `SpiderEventSink` service, which you replace with your own layer. Diagnostic log lines go through Effect's `Logger`, which you replace with `Logger.layer` at the **outermost** `Effect.provide`. A logger provided inside the spider's own layer does not reach the crawl.
+> **TL;DR:** Spider has two separate output channels. Typed progress events go to the `SpiderEventSink` service, which you replace with your own layer. Diagnostic log lines go through Effect's `Logger`, which you replace with `Logger.layer`, either around your program or inside the spider's own `Layer.provide`. A logger given inside the spider's layer applies to every crawl of that instance, ahead of the program's logger.
 
 ## When you need this
 

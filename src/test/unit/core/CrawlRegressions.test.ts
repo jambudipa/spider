@@ -409,4 +409,34 @@ describe('crawl regressions (docs/bugs.md)', () => {
     );
     expect(messages.length).toBeGreaterThan(0);
   });
+
+  it('should send crawl logs to a logger provided inside SpiderService.layer (bug 24)', async () => {
+    serveSite({ '/': page('home') });
+    const messages: string[] = [];
+    const logger = Logger.make(({ message }) => {
+      messages.push(Array.isArray(message) ? message.join(' ') : String(message));
+    });
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const spider = yield* SpiderService;
+        return yield* spider.crawl('https://bug24-inner.test/', Sink.drain);
+      }).pipe(
+        Effect.provide(
+          SpiderService.layer.pipe(
+            Layer.provide(
+              Layer.mergeAll(
+                SpiderConfig.layerWith(
+                  makeSpiderConfig({ ignoreRobotsTxt: true, requestDelayMs: 0, maxConcurrentWorkers: 1 })
+                ),
+                Layer.succeed(SpiderEventSink, { emit: () => Effect.void }),
+                Logger.layer([logger]),
+                Layer.succeed(References.MinimumLogLevel, 'Debug')
+              )
+            )
+          )
+        )
+      )
+    );
+    expect(messages.length).toBeGreaterThan(0);
+  });
 });

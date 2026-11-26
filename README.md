@@ -41,7 +41,7 @@ A powerful, Effect-based web crawling framework for modern TypeScript applicatio
 - ✅ **Core Functionality**: All web scraping scenarios working
 - ✅ **Type Safety**: Full TypeScript compilation without errors
 - ✅ **Build System**: Package builds successfully for distribution
-- ✅ **Test Suite**: 466 unit and integration tests passing (37 files); 15 live scenario files run in CI
+- ✅ **Test Suite**: 467 unit and integration tests passing (37 files); 15 live scenario files run in CI
 - ✅ **Code Quality**: Strict ESLint and Effect checks pass with zero diagnostics
 
 ## ✨ Key Features
@@ -393,8 +393,8 @@ const spiderLayer = SpiderService.layer.pipe(
   Layer.provide(Layer.mergeAll(SpiderConfig.layer, SpiderEventSinkNoop)),
 );
 
-// Provide the logger at the outermost level. Inside SpiderService.layer's
-// Layer.provide it would not reach the crawl's log records.
+// Provide the logger around the program, or inside SpiderService.layer's
+// Layer.provide: a logger given while the layer is built applies to every crawl.
 program.pipe(
   Effect.provide(spiderLayer),
   Effect.provide(

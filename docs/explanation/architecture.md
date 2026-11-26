@@ -38,7 +38,7 @@ SpiderService.layer
 
 The spider reads its configuration once, when the layer is built, and keeps it. That is why `crawl` does not list `SpiderConfig` as a requirement: the configuration belongs to the spider instance, not to each call.
 
-The event sink is also captured at construction, so the sink you provide to `SpiderService.layer` is the one every crawl of that instance uses. Logging is different. Spider's log calls run in the fiber that calls `crawl`, so they use the logger of *your* program. A logger layer placed inside the spider's own `Layer.provide` does not reach the crawl. [How to observe crawl events and logs](../how-to/observe-crawl-events-and-logs.md) shows where to put it.
+The event sink is also captured at construction, so the sink you provide to `SpiderService.layer` is the one every crawl of that instance uses. Logging follows the same rule only when you ask for it. Spider's log calls run in the fiber that calls `crawl`, so by default they use the logger of *your* program. A `Logger.layer` or `MinimumLogLevel` placed inside the spider's own `Layer.provide` is captured at construction and then applies to every crawl of that instance. [How to observe crawl events and logs](../how-to/observe-crawl-events-and-logs.md) shows where to put it.
 
 ### Services outside the crawl
 

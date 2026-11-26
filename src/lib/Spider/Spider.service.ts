@@ -15,6 +15,7 @@ import {
   Queue,
   Random,
   Ref,
+  References,
   Schedule,
   Semaphore,
   Sink,
@@ -316,6 +317,37 @@ const makeSpiderService = (config: SpiderConfigService) =>
       const robots = yield* RobotsService;
       const scraper = yield* ScraperService;
       const events = yield* SpiderEventSink;
+
+      // A logger or log level provided while this service is built (for
+      // example a `Logger.layer` inside `SpiderService.layer`'s
+      // `Layer.provide`) applies to every crawl. Only explicitly provided
+      // references are captured: when none is, a logger provided around the
+      // running crawl keeps working unchanged.
+      const buildContext = yield* Effect.context<never>();
+      const explicitLoggers = buildContext.mapUnsafe.has(
+        References.CurrentLoggers.key
+      )
+        ? Option.some(Context.get(buildContext, References.CurrentLoggers))
+        : Option.none();
+      const explicitLogLevel = buildContext.mapUnsafe.has(
+        References.MinimumLogLevel.key
+      )
+        ? Option.some(Context.get(buildContext, References.MinimumLogLevel))
+        : Option.none();
+      const withBuildLogging = <A, E, R>(
+        effect: Effect.Effect<A, E, R>
+      ): Effect.Effect<A, E, R> => {
+        const withLevel = Option.match(explicitLogLevel, {
+          onNone: () => effect,
+          onSome: (level) =>
+            Effect.provideService(effect, References.MinimumLogLevel, level),
+        });
+        return Option.match(explicitLoggers, {
+          onNone: () => withLevel,
+          onSome: (loggers) =>
+            Effect.provideService(withLevel, References.CurrentLoggers, loggers),
+        });
+      };
 
       const linkExtractor = yield* LinkExtractorService;
       // Built directly: the manager has no dependencies, and a crawl that
@@ -2873,7 +2905,17 @@ const makeSpiderService = (config: SpiderConfigService) =>
           }),
       };
 
-      return self;
+      return {
+        ...self,
+        crawl: <A, E, R>(
+          ...args: Parameters<typeof self.crawl<A, E, R>>
+        ) => withBuildLogging(self.crawl(...args)),
+        crawlSingle: (...args: Parameters<typeof self.crawlSingle>) =>
+          withBuildLogging(self.crawlSingle(...args)),
+        resume: <A, E, R>(
+          ...args: Parameters<typeof self.resume<A, E, R>>
+        ) => withBuildLogging(self.resume(...args)),
+      };
   });
 
 /**

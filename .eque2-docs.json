@@ -1,0 +1,6 @@
+{
+  "diataxis": { "commit": "8ff2635e8ccb164cbb47e0003be1e4f503d3cb82", "root": "docs" },
+  "inline": { "commit": null, "recheck": true },
+  "agent": { "commit": "8ff2635e8ccb164cbb47e0003be1e4f503d3cb82" },
+  "llm": { "commit": null, "recheck": true }
+}

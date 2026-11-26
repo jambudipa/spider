@@ -304,7 +304,7 @@ A domain finished one pass. It is emitted exactly once for each domain in each p
 | `domain` | `string` | Hostname of the start URL. |
 | `startUrl` | `string` | The start URL of this pass. |
 | `finalStartUrl` | `string` | The start URL after a cross-domain redirect, or `startUrl` when none happened. |
-| `pagesScraped` | `number` | URLs the domain's deduplicator holds at completion. |
+| `pagesScraped` | `number` | Pages fetched successfully, one for each `CrawlResultOk`. URLs that `robots.txt` or the URL filters refused are not counted. |
 | `pagesAttempted` | `number` | Fetches that produced a result, success or failure. |
 | `pagesFailed` | `ReadonlyArray<{ kind: PageFetchErrorKind; count: number }>` | Failed fetches, counted by error kind. |
 | `reason` | `DomainCompleteReason` | Why the pass ended. See below. |

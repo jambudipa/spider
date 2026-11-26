@@ -1015,6 +1015,10 @@ const makeSpiderService = (config: SpiderConfigService) =>
             const domainStartTime = yield* DateTime.now;
             const domainStartMs = DateTime.toEpochMillis(domainStartTime);
             const pagesAttempted = MutableRef.make(0);
+            // Pages fetched successfully (one per `CrawlResultOk`). The
+            // deduplicator's size is not this: it also counts URLs that
+            // `shouldFollowUrl` or robots.txt refused after claiming them.
+            const pagesScraped = MutableRef.make(0);
             const pagesFailed = MutableRef.make(
               HashMap.empty<PageFetchErrorKind, number>()
             );
@@ -1907,6 +1911,7 @@ const makeSpiderService = (config: SpiderConfigService) =>
 
                     // Publish result
                     MutableRef.update(pagesAttempted, (n) => n + 1);
+                    MutableRef.update(pagesScraped, (n) => n + 1);
                     const crawlTimestamp = yield* DateTime.now;
                     yield* Queue.offer(
                       resultChannel,
@@ -2210,7 +2215,6 @@ const makeSpiderService = (config: SpiderConfigService) =>
                     true
                   );
                   if (wasFirst) {
-                    const finalCount = yield* localDeduplicator.size();
                     const now = yield* DateTime.now;
                     const gracefulMs =
                       DateTime.toEpochMillis(now) -
@@ -2228,7 +2232,7 @@ const makeSpiderService = (config: SpiderConfigService) =>
                         domain,
                         startUrl: urlString,
                         finalStartUrl: MutableRef.get(effectiveStartUrl),
-                        pagesScraped: finalCount,
+                        pagesScraped: MutableRef.get(pagesScraped),
                         pagesAttempted: MutableRef.get(pagesAttempted),
                         pagesFailed: Array.from(HashMap.entries(failedMap)).map(
                           ([kind, count]) => ({ kind, count })
@@ -2342,7 +2346,7 @@ const makeSpiderService = (config: SpiderConfigService) =>
                         domain,
                         startUrl: urlString,
                         finalStartUrl: MutableRef.get(effectiveStartUrl),
-                        pagesScraped: pageCount,
+                        pagesScraped: MutableRef.get(pagesScraped),
                         pagesAttempted: MutableRef.get(pagesAttempted),
                         pagesFailed: pagesFailedArray,
                         reason: 'error',
@@ -2438,7 +2442,7 @@ const makeSpiderService = (config: SpiderConfigService) =>
                   domain,
                   startUrl: urlString,
                   finalStartUrl: MutableRef.get(effectiveStartUrl),
-                  pagesScraped: finalPageCount,
+                  pagesScraped: MutableRef.get(pagesScraped),
                   pagesAttempted: totalAttempts,
                   pagesFailed: pagesFailedArray,
                   reason: completionReason,
@@ -2467,7 +2471,7 @@ const makeSpiderService = (config: SpiderConfigService) =>
 
             return {
               completed: true,
-              pagesScraped: finalPageCount,
+              pagesScraped: MutableRef.get(pagesScraped),
               domain,
               // Snapshot of the DomainCompleteEvent that was actually emitted
               // (Option.none when the fiber unwound before any emission site

@@ -39,7 +39,6 @@ semantics.
 | --- | --- | --- | --- | --- |
 | 12 | Medium | `src/lib/Logging/SpiderEventSink.ts` (`SpiderErrorEvent`) | Declared in the `SpiderEvent` union, but nothing constructs it. | A sink that waits for `SpiderError` never sees one. |
 | 14 | Low | `src/lib/Spider/Spider.service.ts:505` | `SpiderStoppedEvent.totalPages` is hard-coded to `0`. | The stop event reports no pages. |
-| 15 | Low | `src/lib/Spider/Spider.service.ts:2111` | `DomainComplete.pagesScraped` and `SpiderComplete.details.totalPages` count every URL accepted for crawling, including URLs that `robots.txt` then refused. | Totals exceed the pages actually fetched. |
 
 ### Configuration that is stored but never read
 
@@ -70,6 +69,7 @@ semantics.
 
 | Location | Defect | Commit |
 | --- | --- | --- |
+| `src/lib/Spider/Spider.service.ts:2111` | #15: `DomainComplete.pagesScraped` and `SpiderComplete.details.totalPages` counted every URL accepted for crawling, including URLs that robots.txt refused. Regression test added. | `main` |
 | `src/lib/Spider/Spider.service.ts:1922–1923`, `:2045`, `:2414` | #9: `maxDepth` and `maxPages` were tested for truthiness, so `0` meant unlimited. `maxDepth: 0` now crawls the start URLs only; `maxPages` below 1 throws `ConfigError`. Regression tests added. | `main` |
 | `src/lib/Spider/Spider.service.ts:2163`, `:1733` | #4: `extractData` reached the start-URL tasks only; child tasks did not inherit it. Regression test added. | `main` |
 | `src/lib/Spider/Spider.service.ts:1901`, `:2057` | #13: The last page of a `maxPages`-capped domain emitted `PageScrapedEvent` twice. Regression test added. | `main` |

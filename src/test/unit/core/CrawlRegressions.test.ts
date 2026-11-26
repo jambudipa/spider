@@ -139,4 +139,21 @@ describe('crawl regressions (docs/bugs.md)', () => {
     expect(() => makeSpiderConfig({ maxPages: 0 })).toThrow(/maxPages/);
     expect(() => makeSpiderConfig({ maxDepth: -1 })).toThrow(/maxDepth/);
   });
+
+  it('should count only fetched pages in the totals when robots.txt refuses a URL (bug 15)', async () => {
+    serveSite({
+      '/robots.txt': 'User-agent: *\nDisallow: /private',
+      '/': page('home', ['/a', '/private']),
+      '/a': page('a'),
+      '/private': page('private'),
+    });
+    const { events } = await runCrawl('https://bug15.test/', {
+      ignoreRobotsTxt: false,
+    });
+    expect(ofTag(events, 'RobotsBlocked').map((e) => e.url)).toEqual([
+      'https://bug15.test/private',
+    ]);
+    expect(ofTag(events, 'DomainComplete')[0]?.pagesScraped).toBe(2);
+    expect(ofTag(events, 'SpiderComplete')[0]?.details?.totalPages).toBe(2);
+  });
 });

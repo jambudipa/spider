@@ -1,103 +1,125 @@
-# How to Bound the Result Channel (Backpressure)
+---
+title: How to bound the result channel (backpressure)
+doc-type: how-to
+sources:
+  - src/lib/Config/SpiderConfig.service.ts
+  - src/lib/Spider/Spider.service.ts
+---
 
-When the user-supplied sink is slow relative to fetch rate — DB writes, image
-downloads, expensive parsing — buffered `CrawlResult` values accumulate
-between worker fibers and the sink. With the default `resultChannelCapacity:
-'unbounded'` this buffer grows without limit and can drive long crawls to
-OOM, because each buffered `CrawlResultOk` retains the full HTML body.
+# How to bound the result channel (backpressure)
 
-Setting `resultChannelCapacity` to a positive integer switches the channel to
-a bounded queue. When the queue is full, workers naturally suspend on their
-next offer until the sink drains a slot — applying backpressure that matches
-fetch rate to sink drain rate, with zero busy-waiting and no caller-side
-changes.
+> **TL;DR:** Set `resultChannelCapacity` to a positive integer in `makeSpiderConfig` when your
+> sink does slow I/O. Workers then suspend when the channel is full, so heap use stays roughly
+> flat instead of growing with every buffered page. Start near
+> `2 × concurrency × maxConcurrentWorkers` and tune from there.
 
-## When to keep `'unbounded'` (the default)
+## When you need this
 
-- The sink is trivial: console writes, in-memory accumulation, `Sink.drain`.
-- The crawl is short (< a few hundred pages) and the heap is reclaimed at
-  the end.
-- Benchmarks where you want fetch throughput unconstrained by sink work.
+Every worker offers its `CrawlResult` values to one shared channel, and one fiber drains that
+channel into your sink. By default the channel is unbounded. When the sink is slower than the
+fetch rate, results pile up in memory, and each buffered `CrawlResultOk` keeps its full HTML
+body.
 
-## When to set a numeric capacity
+Bound the channel when one of these is true:
 
-- The sink does any real I/O: DB inserts, HTTP calls, file writes,
-  CPU-heavy parsing.
-- The crawl is long-running (thousands of pages or more).
-- HTML payloads are large (Wikipedia-style 1–5 MB bodies).
-- You have seen heap growth, OOMs, or a queue-depth warning in production.
+- The sink does real I/O: database inserts, HTTP calls, file writes, or CPU-heavy parsing.
+- The crawl runs for thousands of pages or more.
+- Pages are large (bodies of several megabytes).
+- You have seen heap growth or out-of-memory failures during long crawls.
 
-## Picking the number
+Keep the default `'unbounded'` when the sink is trivial (console output, in-memory
+accumulation, `Sink.drain`), the crawl is short, or you are measuring raw fetch throughput.
 
-Start at `2 × concurrency × maxConcurrentWorkers` and adjust:
+## Prerequisites
 
-- **Tighter bound** = flatter heap but more worker suspension. If you see
-  significant worker idle time in profiles, raise it.
-- **Looser bound** = burstier throughput but higher peak heap. If heap
-  grows under load, lower it.
+- A working crawl with `SpiderService`. See the
+  [getting-started tutorial](../tutorials/getting-started.md).
 
-For the default `concurrency: 4 × maxConcurrentWorkers: 5 = 20` workers,
-`resultChannelCapacity: 50` is a good starting point for sinks with real
-I/O, and `100–200` for sinks whose work is occasionally bursty.
+## Steps
 
-## Example
+1. Choose a capacity. Start at `2 × concurrency × maxConcurrentWorkers`. With the defaults
+   (`concurrency: 4`, `maxConcurrentWorkers: 5`), that is 40; a value of 50 to 100 is a
+   reasonable start for a sink with real I/O.
+2. Set `resultChannelCapacity` in the configuration and provide it to `SpiderService`:
+
+   ```typescript
+   import { Effect, Layer, Sink } from 'effect';
+   import {
+     type CrawlResult,
+     SpiderConfig,
+     SpiderEventSinkNoop,
+     SpiderService,
+     makeSpiderConfig,
+   } from '@jambudipa/spider';
+
+   // Replace with your own slow I/O, such as a database upsert.
+   declare const writeToDatabase: (result: CrawlResult) => Effect.Effect<void>;
+
+   const config = makeSpiderConfig({
+     concurrency: 4,
+     maxConcurrentWorkers: 5,
+     resultChannelCapacity: 50,
+   });
+
+   const slowSink = Sink.forEach((result: CrawlResult) => writeToDatabase(result));
+
+   const program = Effect.gen(function* () {
+     const spider = yield* SpiderService;
+     yield* spider.crawl(['https://example.com'], slowSink);
+   }).pipe(
+     Effect.provide(
+       SpiderService.layer.pipe(
+         Layer.provide(
+           Layer.mergeAll(SpiderConfig.layerWith(config), SpiderEventSinkNoop)
+         )
+       )
+     )
+   );
+
+   Effect.runPromise(program);
+   ```
+
+   No change to the sink or the `crawl` call is needed. When the channel is full, a worker
+   suspends on its next offer until the sink takes an item.
+
+3. Tune the value under real load:
+   - If profiles show workers idle for long periods, raise the capacity.
+   - If the heap still grows, lower it.
+
+## Variations
+
+### Unbounded inter-domain concurrency
+
+With `concurrency: 'unbounded'` and a small capacity, memory moves from buffered results to
+suspended worker fibers, and the number of suspended fibers is itself unbounded. Use a finite
+`concurrency` when you set a numeric `resultChannelCapacity`.
+
+### Invalid values
+
+`makeSpiderConfig` throws a `ConfigError` synchronously unless the value is `'unbounded'` or an
+integer from 1 to 1,000,000. An explicit `null` or `undefined` also throws. Build the
+configuration before the Effect program runs, and catch the error there if the value comes from
+user input:
 
 ```typescript
-import { Effect, Layer, Sink } from 'effect';
-import {
-  SpiderConfig,
-  SpiderEventSinkNoop,
-  SpiderService,
-  makeSpiderConfig,
-} from '@jambudipa/spider';
+import { ConfigError, makeSpiderConfig } from '@jambudipa/spider';
 
-const config = makeSpiderConfig({
-  concurrency: 4,
-  maxConcurrentWorkers: 5,
-  // Bound buffered results to ~50 to keep heap flat under a slow sink.
-  resultChannelCapacity: 50,
-});
-
-const slowSink = Sink.forEach((result) =>
-  Effect.gen(function* () {
-    // Real I/O: DB upsert, image download, etc.
-    yield* writeToDatabase(result);
-  })
-);
-
-const program = Effect.gen(function* () {
-  const spider = yield* SpiderService;
-  yield* spider.crawl(['https://example.com'], slowSink);
-}).pipe(
-  Effect.provide(
-    SpiderService.layer.pipe(
-      Layer.provide(
-        Layer.mergeAll(SpiderConfig.layerWith(config), SpiderEventSinkNoop)
-      )
-    )
-  )
-);
+try {
+  makeSpiderConfig({ resultChannelCapacity: 0 });
+} catch (error) {
+  if (error instanceof ConfigError) {
+    console.error(error.message);
+  }
+}
 ```
 
-## Caveat: `concurrency: 'unbounded'`
+The bounded channel never drops or replaces results; a full channel only makes workers wait.
 
-If you set `concurrency: 'unbounded'` and also pick a small
-`resultChannelCapacity`, heap retention shifts from buffered `CrawlResult`
-values to suspended worker fibers. Workers waiting on a full queue still
-hold their fiber stacks, and with unbounded concurrency that set of
-suspended fibers is itself unbounded. Prefer a finite `concurrency` when
-you set a numeric `resultChannelCapacity`.
+## Related
 
-## Why not `Queue.dropping` or `Queue.sliding`?
-
-Effect-TS also provides dropping and sliding queues. Neither is appropriate
-here — a spider that silently drops fetched results breaks the contract with
-the user-supplied sink and corrupts the crawl. The only correct backpressure
-primitive for this pipeline is suspension via `Queue.bounded(n)`, which is
-what `resultChannelCapacity: n` selects internally.
-
-## Validation
-
-`makeSpiderConfig` rejects non-positive and non-integer capacity values at
-construction time with a `ConfigError`. Use `'unbounded'` (the default) or a
-positive integer — nothing else is valid.
+- [Configuration reference](../reference/configuration.md) — `resultChannelCapacity`,
+  `concurrency`, and `maxConcurrentWorkers`.
+- [Spider reference](../reference/spider.md) — `crawl` and `CrawlResult`.
+- [Errors reference](../reference/errors.md) — `ConfigError`.
+- [Architecture](../explanation/architecture.md) — how workers, the result channel, and the
+  sink fit together.

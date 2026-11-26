@@ -142,8 +142,8 @@ What each event tells you:
 
 The `reason` on `WorkerInterrupted` and `DomainStopped` is `'external_abort'` or
 `'max_pages'`, depending on what fired the stop. `SpiderStopped.reason` is
-`'external_abort'`. `SpiderStopped.totalPages` is currently always `0`; count pages
-from `PageScraped` or `DomainComplete` events instead.
+`'external_abort'`. `SpiderStopped.totalPages` counts the pages fetched when the signal
+resolved; pages that were still in flight then are not in it.
 
 `DomainComplete` carries one of two stop reasons in interrupt mode:
 

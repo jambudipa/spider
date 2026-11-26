@@ -208,9 +208,10 @@ export class StartUrlChosenEvent extends Data.TaggedClass('StartUrlChosen')<{
  * A start URL was followed via a cross-domain HTTP redirect.
  *
  * Emitted only when `crossDomainRedirects.enabled` is `true` and the start URL's
- * final response URL is on a different hostname. `chain` contains the original
- * URL and the final URL; intermediate hops are not exposed because
- * `globalThis.fetch` follows redirects transparently.
+ * final response URL is on a different hostname. `chain` holds the requested
+ * start URL and the final URL. When a fallback URL won the probe, the fallback
+ * sits between them, so `chain` has three entries. Intermediate redirect hops
+ * are not exposed because `globalThis.fetch` follows redirects transparently.
  *
  * @group Observability
  * @public

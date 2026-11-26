@@ -84,8 +84,9 @@ export interface LinkExtractionResult {
   readonly links: string[];
 
   /**
-   * Total number of potential URL-containing elements found.
-   * Includes elements that didn't yield valid URLs.
+   * Number of element-attribute pairs counted.
+   * In tag mode it includes pairs whose attribute value is empty. In
+   * `restrictCss` mode it counts only pairs that yielded a URL.
    */
   readonly totalElementsProcessed: number;
 

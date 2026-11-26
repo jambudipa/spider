@@ -163,7 +163,7 @@ export class ScraperService extends Context.Service<ScraperService>()(
        *                      undefined, {@link defaultUndiciAdapter} is
        *                      used and behaviour matches the pre-adapter
        *                      undici fetch path exactly.
-       * @returns Effect containing PageData with extracted information
+       * @returns Effect containing `{ pageData, finalUrl }`: the validated page data and the URL after redirects
        *
        * @example
        * ```typescript

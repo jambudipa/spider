@@ -53,9 +53,10 @@ examines.
 | `extractFromInputs` | Read URL-like hidden input values.               | `false`                                            |
 
 Use `restrictCss` for a known page region. Use `tags` with `attrs` for a
-document-wide scan. The service counts each attempted element-attribute pair in
-`totalElementsProcessed` and groups extracted links by tag in
-`extractionBreakdown`.
+document-wide scan. In tag mode the service counts each attempted
+element-attribute pair in `totalElementsProcessed`, including empty values. In
+`restrictCss` mode it counts only the pairs that yielded a URL. It groups
+extracted links by tag in `extractionBreakdown`.
 
 ## Handle failures
 

@@ -21,7 +21,7 @@ export interface PageElement {
 export interface BrowserEngineConfig {
   /** Runs Chromium without a visible window unless the caller sets false. */
   headless?: boolean;
-  /** Applies this Playwright timeout in milliseconds to browser operations. */
+  /** Timeout in milliseconds for the browser launch and the default `waitForSelector` wait; other operations use Playwright's own default. */
   timeout?: number;
   /** Sets the viewport for pages that the engine creates. */
   viewport?: { width: number; height: number };

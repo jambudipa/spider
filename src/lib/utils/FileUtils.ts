@@ -478,8 +478,8 @@ export const FileUtils = {
    */
   createTempFile: (prefix: string = 'tmp', suffix: string = '') =>
     Effect.gen(function* () {
-      const tmpDirEnv = yield* Config.string('TMPDIR').pipe(
-        Config.orElse(() => Config.string('TEMP')),
+      const tmpDirEnv = yield* Config.String('TMPDIR').pipe(
+        Config.orElse(() => Config.String('TEMP')),
         Config.withDefault('/tmp')
       );
       const now = yield* DateTime.now;

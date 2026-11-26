@@ -59,7 +59,7 @@ export class TestHelper {
    */
   static createTestContext(scenarioName: string): Effect.Effect<TestContext, TestSetupError> {
     return Effect.gen(function* () {
-      const headlessConfig = yield* Config.string('HEADLESS').pipe(
+      const headlessConfig = yield* Config.String('HEADLESS').pipe(
         Config.withDefault('true'),
         Effect.catch(() => Effect.succeed('true'))
       );

@@ -1,0 +1,111 @@
+/**
+ * Regression tests for the crawl defects recorded in `docs/bugs.md`.
+ *
+ * Each test drives a real `SpiderService.crawl` against a mocked
+ * `globalThis.fetch` that serves a small in-memory site, then asserts on the
+ * results and events the crawl produced.
+ */
+
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { Effect, Layer, Ref, Sink } from 'effect';
+import { SpiderService } from '../../../lib/Spider/Spider.service.js';
+import type {
+  CrawlResult,
+  SpiderLinkExtractionOptions,
+} from '../../../lib/Spider/Spider.service.js';
+import {
+  SpiderConfig,
+  makeSpiderConfig,
+  type SpiderConfigOptions,
+} from '../../../lib/Config/SpiderConfig.service.js';
+import {
+  SpiderEventSink,
+  type SpiderEvent,
+} from '../../../lib/Logging/SpiderEventSink.js';
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+/** A site of `path -> html`; unknown paths answer 404. */
+type Site = Record<string, string>;
+
+/** Mock `fetch` to serve `site` by URL path. */
+const serveSite = (site: Site) =>
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+    const url = new URL(
+      typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+    );
+    const body = site[url.pathname];
+    return body === undefined
+      ? new Response('not found', { status: 404, headers: { 'content-type': 'text/html' } })
+      : new Response(body, { status: 200, headers: { 'content-type': 'text/html' } });
+  });
+
+/** Build a page whose body links to each of `links`. */
+const page = (title: string, links: string[] = [], extra = '') =>
+  `<html><head><title>${title}</title></head><body>${extra}${links
+    .map((l) => `<a href="${l}">${l}</a>`)
+    .join('')}</body></html>`;
+
+/** Run one crawl and collect every result and event it produced. */
+const runCrawl = async (
+  startUrls: string | string[],
+  options: Partial<SpiderConfigOptions>,
+  crawlOptions?: SpiderLinkExtractionOptions
+) => {
+  const events = await Effect.runPromise(Ref.make<SpiderEvent[]>([]));
+  const results: CrawlResult[] = [];
+  const config = makeSpiderConfig({
+    ignoreRobotsTxt: true,
+    requestDelayMs: 0,
+    maxConcurrentWorkers: 1,
+    concurrency: 1,
+    ...options,
+  });
+  const returned = await Effect.runPromise(
+    Effect.gen(function* () {
+      const spider = yield* SpiderService;
+      return yield* spider.crawl(
+        startUrls,
+        Sink.forEach((r: CrawlResult) => Effect.sync(() => results.push(r))),
+        crawlOptions
+      );
+    }).pipe(
+      Effect.provide(
+        SpiderService.layer.pipe(
+          Layer.provideMerge(
+            Layer.mergeAll(
+              SpiderConfig.layerWith(config),
+              Layer.succeed(SpiderEventSink, {
+                emit: (event) => Ref.update(events, (xs) => [...xs, event]),
+              })
+            )
+          )
+        )
+      )
+    )
+  );
+  return {
+    returned,
+    results,
+    events: await Effect.runPromise(Ref.get(events)),
+  };
+};
+
+const ofTag = <T extends SpiderEvent['_tag']>(events: SpiderEvent[], tag: T) =>
+  events.filter((e): e is Extract<SpiderEvent, { _tag: T }> => e._tag === tag);
+
+describe('crawl regressions (docs/bugs.md)', () => {
+  it('should emit one PageScraped event per page when maxPages stops a domain (bug 13)', async () => {
+    serveSite({
+      '/': page('home', ['/a', '/b', '/c']),
+      '/a': page('a'),
+      '/b': page('b'),
+      '/c': page('c'),
+    });
+    const { events } = await runCrawl('https://bug13.test/', { maxPages: 2 });
+    const scraped = ofTag(events, 'PageScraped').map((e) => e.url);
+    expect(scraped).toEqual([...new Set(scraped)]);
+  });
+});

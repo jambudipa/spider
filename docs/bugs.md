@@ -40,7 +40,6 @@ semantics.
 | # | Severity | Location | Behaviour | Consequence |
 | --- | --- | --- | --- | --- |
 | 12 | Medium | `src/lib/Logging/SpiderEventSink.ts` (`SpiderErrorEvent`) | Declared in the `SpiderEvent` union, but nothing constructs it. | A sink that waits for `SpiderError` never sees one. |
-| 13 | Medium | `src/lib/Spider/Spider.service.ts:1901`, `:2057` | When `maxPages` stops a domain, the last page emits `PageScrapedEvent` twice. | Counting `PageScraped` events over-counts by one per capped domain. |
 | 14 | Low | `src/lib/Spider/Spider.service.ts:505` | `SpiderStoppedEvent.totalPages` is hard-coded to `0`. | The stop event reports no pages. |
 | 15 | Low | `src/lib/Spider/Spider.service.ts:2111` | `DomainComplete.pagesScraped` and `SpiderComplete.details.totalPages` count every URL accepted for crawling, including URLs that `robots.txt` then refused. | Totals exceed the pages actually fetched. |
 
@@ -69,10 +68,11 @@ semantics.
 | 24 | `SpiderService.layer` composition | A `Logger.layer` placed inside `SpiderService.layer`'s `Layer.provide` does not reach crawl logs; it must be provided at the outermost `Effect.provide`. |
 | 25 | `src/lib/Resumability/backends/PostgresStorageBackend.ts:614` | The row type declares `created_at` as `string`; the default `pg` driver returns a `Date`. Since Effect 4.1 a zoneless timestamp string would parse as UTC, which matches how the backend writes it. |
 
-## Fixed on `effect-4.1.6`
+## Fixed
 
 | Location | Defect | Commit |
 | --- | --- | --- |
+| `src/lib/Spider/Spider.service.ts:1901`, `:2057` | #13: The last page of a `maxPages`-capped domain emitted `PageScrapedEvent` twice. Regression test added. | `main` |
 | `src/lib/SessionValidation/SessionValidation.service.ts` (`readMarker`) | A rejected Playwright probe (for example an unparseable selector) became a defect that `orElseSucceed` could not catch, so `validate` died instead of reporting the marker as unseen. Regression test added. | `4f20b56` |
 | `src/lib/utils/url-deduplication.ts` (`deduplicateUrls`) | Returned kept URLs in `HashMap` hash order, not input order, so the caller's start-URL priority did not decide which domains started first. Regression test added. | `526cc74` |
 | `src/lib/InteractionDiscovery/InteractionDiscovery.service.ts` | Settle and baseline waits used `Effect.promise(page.waitForTimeout)`, so a closed page became an untyped defect. Now `Effect.sleep`. | `05517f3` |

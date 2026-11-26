@@ -2053,13 +2053,6 @@ const makeSpiderService = (config: SpiderConfigService) =>
                       );
                       if (wasFirstToReachMax) {
                         // Only the first worker to reach max pages logs completion
-                        yield* events.emit(
-                          new PageScrapedEvent({
-                            url: task.url,
-                            domain,
-                            pageNumber: currentPageCount,
-                          })
-                        );
                         yield* Effect.logInfo(
                           `domain ${domain} reached max pages limit: ${currentPageCount}`
                         ).pipe(

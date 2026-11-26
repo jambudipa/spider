@@ -254,9 +254,7 @@ The spider scraped one page.
 | `domain` | `string` | The domain being crawled. |
 | `pageNumber` | `number` | The domain's URL count when the page was scraped. It increases within a domain and pass. |
 
-When a domain reaches `maxPages`, the first worker to see the cap emits one more
-`PageScrapedEvent` for its current task, with `pageNumber` equal to the count. That URL can
-therefore appear twice. Count distinct `url` values when you need an exact page total.
+Each fetched page emits exactly one `PageScrapedEvent`, also when `maxPages` stops the domain.
 
 ## RobotsBlockedEvent
 

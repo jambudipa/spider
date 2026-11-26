@@ -16,6 +16,8 @@ out/
 .env.development.local
 .env.test.local
 .env.production.local
+.env.*
+!.env.example
 
 # Logs
 logs
@@ -78,8 +80,14 @@ fix-all-type-errors-loop.sh
 /tools
 
 # BMad workflow artefacts
-/_bmad
-/_bmad-output
+/_bmad*/
+
+# Root Markdown stays local except the published pair
+/*.md
+!/README.md
+!/CHANGELOG.md
+/.snippet-check/
+__pycache__/
 
 # AI tool directories
 .ai/

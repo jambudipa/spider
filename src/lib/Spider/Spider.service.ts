@@ -47,7 +47,7 @@ import {
   type SpiderStateKey,
   type StatePersistence,
 } from '../Scheduler/SpiderScheduler.service.js';
-import { StateError, ConfigError } from '../errors/effect-errors.js';
+import { StateError, ConfigError, CrawlError } from '../errors/effect-errors.js';
 import {
   classifyFetchError,
   type PageFetchError,
@@ -72,6 +72,8 @@ import {
 import { deduplicateUrls } from '../utils/url-deduplication.js';
 import { SPIDER_DEFAULTS } from './Spider.defaults.js';
 import { acquireUndiciTerminatedGuard } from './undiciTerminatedGuard.js';
+import { MiddlewareManager } from '../Middleware/SpiderMiddleware.js';
+import { SpiderRequest, SpiderResponse } from '../Middleware/types.js';
 
 /**
  * Configuration for extracting a nested field from an element.
@@ -316,6 +318,9 @@ const makeSpiderService = (config: SpiderConfigService) =>
       const events = yield* SpiderEventSink;
 
       const linkExtractor = yield* LinkExtractorService;
+      // Built directly: the manager has no dependencies, and a crawl that
+      // configures no middleware never calls it.
+      const middlewareManager = yield* MiddlewareManager.make;
 
       // Try to get SpiderSchedulerService for resumability support
       // The scheduler is obtained optionally and kept for future resumability features
@@ -1726,14 +1731,51 @@ const makeSpiderService = (config: SpiderConfigService) =>
                   // layer an additional Effect.timeout. Buggy adapters that
                   // ignore the deadline can still be interrupted via
                   // stopMode: 'interrupt'.
-                  const fetchCore = scraper
-                    .fetchAndParse(
-                      task.url,
-                      task.depth,
-                      userAgent,
-                      httpAdapter,
-                      configOptions.followRedirects
-                    )
+                  const middlewares = [...(configOptions.middleware ?? [])];
+                  const baseRequest = SpiderRequest.fromTask({
+                    url: task.url,
+                    depth: task.depth,
+                    fromUrl: task.fromUrl,
+                    metadata: task.metadata,
+                  });
+                  const fetchOnce =
+                    middlewares.length === 0
+                      ? scraper.fetchAndParse(
+                          task.url,
+                          task.depth,
+                          userAgent,
+                          httpAdapter,
+                          configOptions.followRedirects
+                        )
+                      : Effect.gen(function* () {
+                          const request = yield* middlewareManager.processRequest(
+                            baseRequest,
+                            middlewares
+                          );
+                          const fetched = yield* scraper.fetchAndParse(
+                            task.url,
+                            task.depth,
+                            userAgent,
+                            httpAdapter,
+                            configOptions.followRedirects,
+                            Option.getOrUndefined(request.headers)
+                          );
+                          const response =
+                            yield* middlewareManager.processResponse(
+                              SpiderResponse.fromPageData(
+                                fetched.pageData,
+                                fetched.pageData.statusCode,
+                                fetched.pageData.headers
+                              ),
+                              request,
+                              middlewares
+                            );
+                          return {
+                            pageData: response.pageData,
+                            finalUrl: fetched.finalUrl,
+                          };
+                        });
+                  const fetchCore = fetchOnce
                     .pipe(
                       Effect.tapError(() =>
                         Effect.sync(() =>
@@ -1769,6 +1811,36 @@ const makeSpiderService = (config: SpiderConfigService) =>
                         const error: unknown = Option.getOrElse(typedError, () =>
                           Cause.squash(cause)
                         );
+
+                        // Give middleware a chance to recover the page. A
+                        // recovery is the page; a failing hook falls through
+                        // to the normal error result.
+                        if (middlewares.length > 0) {
+                          const recovered = yield* middlewareManager
+                            .processException(
+                              error instanceof Error
+                                ? error
+                                : new CrawlError({
+                                    url: task.url,
+                                    depth: task.depth,
+                                    reason: 'fetch failed',
+                                    cause: error,
+                                  }),
+                              baseRequest,
+                              middlewares
+                            )
+                            .pipe(
+                              Effect.catch(() =>
+                                Effect.succeed(Option.none<SpiderResponse>())
+                              )
+                            );
+                          if (Option.isSome(recovered)) {
+                            return Option.some<FetchOk>({
+                              pageData: recovered.value.pageData,
+                              finalUrl: recovered.value.pageData.url,
+                            });
+                          }
+                        }
                         const fetchEndDateTime = yield* DateTime.now;
                         const fetchDuration =
                           DateTime.toEpochMillis(fetchEndDateTime) -

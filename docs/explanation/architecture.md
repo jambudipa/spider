@@ -44,7 +44,7 @@ The event sink is also captured at construction, so the sink you provide to `Spi
 
 `src/index.ts` exports more services than the crawler uses. `BrowserEngineService`, `InteractionDiscoveryService`, `SessionValidationService`, `WebScrapingEngine`, the HTTP client services (`CookieManager`, `SessionStore`, `TokenExtractor`, `EnhancedHttpClient`), `StateManager` and `WorkerHealthMonitor` are independent tools. You compose them yourself. `SpiderService` does not call them.
 
-The middleware classes are in the same position. `MiddlewareManager`, `RateLimitMiddleware`, `LoggingMiddleware`, `UserAgentMiddleware` and `StatsMiddleware` process request and response values that you pass to them. `crawl` does not run a middleware chain, and `SpiderConfig` has no middleware option. To change requests that the crawler sends, use a custom [HTTP adapter](../how-to/use-a-custom-http-adapter.md).
+Middleware is the exception. When `SpiderConfig.middleware` holds `SpiderMiddleware` values, `crawl` runs them through `MiddlewareManager` around every page fetch: request headers, the parsed response, and recovery from a failed fetch. For control below that level, such as the TLS handshake, use a custom [HTTP adapter](../how-to/use-a-custom-http-adapter.md).
 
 Keeping these services separate keeps the crawler's dependency graph small. A consumer who only wants HTTP crawling does not pay for Playwright, and a consumer who drives a browser does not need the crawler at all.
 

@@ -175,30 +175,22 @@ const config = makeSpiderConfig({
 
 ### Middleware System
 
-`MiddlewareManager` runs an ordered array of `SpiderMiddleware` values over a
-`SpiderRequest` or `SpiderResponse`. `SpiderService` does not run this
-pipeline, and `makeSpiderConfig` has no `middleware` option, so you run it
-yourself where your code builds or handles requests:
+Pass an ordered array of `SpiderMiddleware` values as `middleware`, and the
+crawl runs it around every page fetch: `processRequest` before the fetch (its
+headers reach the HTTP adapter), `processResponse` on the parsed page, and
+`processException` after the last failed attempt, where a recovery becomes the
+page:
 
 ```typescript
-import { Effect, Layer, Option } from 'effect';
-import {
-  MiddlewareManager,
-  UserAgentMiddleware,
-  type SpiderRequest,
-} from '@jambudipa/spider';
+import { Effect } from 'effect';
+import { makeSpiderConfig, type SpiderMiddleware } from '@jambudipa/spider';
 
-export const prepare = (request: SpiderRequest) =>
-  Effect.gen(function* () {
-    const manager = yield* MiddlewareManager;
-    const userAgent = yield* UserAgentMiddleware;
-    const middlewares = [userAgent.create('MyBot/1.0 (+https://example.com/bot)')];
+const auth: SpiderMiddleware = {
+  processRequest: (request) =>
+    Effect.succeed(request.withHeaders({ Authorization: 'Bearer my-token' })),
+};
 
-    const outgoing = yield* manager.processRequest(request, middlewares);
-    return Option.getOrUndefined(outgoing.headers);
-  }).pipe(
-    Effect.provide(Layer.mergeAll(MiddlewareManager.layer, UserAgentMiddleware.layer))
-  );
+const config = makeSpiderConfig({ middleware: [auth] });
 ```
 
 See the [middleware reference](./docs/reference/middleware.md) for the
@@ -797,8 +789,8 @@ See `src/examples/09-error-handling-recovery.ts` for a full example.
 
 ### Custom Middleware
 
-A middleware is a plain object with optional hooks. Run it through
-`MiddlewareManager` as shown in [Middleware System](#middleware-system):
+A middleware is a plain object with optional hooks. Pass it in the `middleware`
+option, as shown in [Middleware System](#middleware-system):
 
 ```typescript
 import { Effect } from 'effect';

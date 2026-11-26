@@ -6,7 +6,7 @@ sources: [src/lib/Middleware/SpiderMiddleware.ts, src/lib/Middleware/types.ts, s
 
 # Middleware reference
 
-> **TL;DR:** The middleware module defines a request, response and exception pipeline. `MiddlewareManager` runs an array of `SpiderMiddleware` values over a `SpiderRequest` or `SpiderResponse`. Four supplied services build ready-made middleware for rate limiting, logging, a User-Agent header and statistics. `SpiderService` does not run this pipeline, and `makeSpiderConfig` has no middleware option, so the caller runs the pipeline itself.
+> **TL;DR:** The middleware module defines a request, response and exception pipeline. `MiddlewareManager` runs an array of `SpiderMiddleware` values over a `SpiderRequest` or `SpiderResponse`. Four supplied services build ready-made middleware for rate limiting, logging, a User-Agent header and statistics. Pass the array as `makeSpiderConfig({ middleware })` and `SpiderService.crawl` runs it around every page fetch; you can also run `MiddlewareManager` yourself.
 
 ## Imports
 
@@ -371,6 +371,10 @@ create(userAgent: string): SpiderMiddleware;
 **Returns:** a `SpiderMiddleware` with `processRequest` only.
 
 **Requirements:** `UserAgentMiddleware.layer` has no requirements.
+
+Inside a crawl, the HTTP adapter always sends the user agent that `userAgent` or
+`userAgentStrategy` resolved, so this header does not change the crawl's `User-Agent`. Set
+the user agent in the configuration instead.
 
 ```ts
 import { Effect } from 'effect';

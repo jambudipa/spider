@@ -7,7 +7,7 @@
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { Deferred, Effect, Fiber, Layer, Ref, Sink } from 'effect';
+import { Deferred, Effect, Fiber, Layer, Option, Ref, Sink } from 'effect';
 import { SpiderService } from '../../../lib/Spider/Spider.service.js';
 import type {
   CrawlResult,
@@ -23,6 +23,8 @@ import {
   type SpiderEvent,
 } from '../../../lib/Logging/SpiderEventSink.js';
 import type { HttpAdapter } from '../../../lib/HttpAdapter/HttpAdapter.types.js';
+import type { SpiderMiddleware } from '../../../lib/Middleware/SpiderMiddleware.js';
+import { SpiderResponse } from '../../../lib/Middleware/types.js';
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -326,5 +328,48 @@ describe('crawl regressions (docs/bugs.md)', () => {
       const { results } = await runCrawl('https://bug16n.test/', { respectNoFollow: false });
       expect(paths(results)).toEqual(['/', '/a', '/behind-meta', '/meta', '/skip']);
     });
+  });
+
+  it('should run the configured middleware around each fetch (bug 5)', async () => {
+    const seenHeaders: string[] = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url);
+      seenHeaders.push(new Headers(init?.headers).get('x-mw') ?? '');
+      if (url.pathname === '/fail') throw new TypeError('fetch failed');
+      return new Response(page('home', ['/fail']), { status: 200, headers: { 'content-type': 'text/html' } });
+    });
+    const middleware: SpiderMiddleware = {
+      processRequest: (request) => Effect.succeed(request.withHeaders({ 'X-MW': 'on' })),
+      processResponse: (response) =>
+        Effect.succeed(response.withPageData({ ...response.pageData, title: 'from middleware' })),
+      processException: (_error, request) =>
+        Effect.succeed(
+          Option.some(
+            SpiderResponse.fromPageData({
+              url: request.task.url,
+              html: '<html></html>',
+              title: 'recovered',
+              metadata: {},
+              statusCode: 200,
+              headers: {},
+              fetchedAt: new Date(),
+              scrapeDurationMs: 0,
+              depth: request.task.depth,
+            })
+          )
+        ),
+    };
+    const { results } = await runCrawl('https://bug5.test/', {
+      middleware: [middleware],
+      fetchRetry: { maxAttempts: 1, baseBackoffMs: 0, retryOn: [] },
+    });
+    const titles = Object.fromEntries(
+      results.map((r) => [
+        new URL(r._tag === 'ok' ? r.pageData.url : r.url).pathname,
+        r._tag === 'ok' ? r.pageData.title : r.error.kind,
+      ])
+    );
+    expect(titles).toEqual({ '/': 'from middleware', '/fail': 'recovered' });
+    expect(seenHeaders.filter((h) => h === 'on').length).toBeGreaterThanOrEqual(2);
   });
 });

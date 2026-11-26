@@ -13,6 +13,7 @@ import type { PageFetchErrorKind } from '../Spider/Spider.types.js';
 import { classifyFetchError } from '../Spider/Spider.types.js';
 import { SPIDER_DEFAULTS } from '../Spider/Spider.defaults.js';
 import { ConfigError } from '../errors/effect-errors.js';
+import type { SpiderMiddleware } from '../Middleware/SpiderMiddleware.js';
 import type {
   HttpAdapter,
   HttpAdapterSelector,
@@ -653,6 +654,16 @@ export interface SpiderConfigOptions {
    * @default undefined
    */
   readonly httpAdapter?: HttpAdapter | HttpAdapterSelector;
+  /**
+   * Middleware that the crawl runs around every page fetch, through
+   * `MiddlewareManager`: `processRequest` before the fetch (its headers
+   * reach the `HttpAdapter`), `processResponse` on the parsed page, and
+   * `processException` after the last failed attempt, where a recovery
+   * becomes the page. A middleware failure is a fetch failure.
+   *
+   * @default undefined
+   */
+  readonly middleware?: ReadonlyArray<SpiderMiddleware>;
 }
 
 /**

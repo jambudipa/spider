@@ -23,7 +23,6 @@ semantics.
 
 | # | Severity | Location | Behaviour | Consequence |
 | --- | --- | --- | --- | --- |
-| 5 | High | `src/lib/Spider/Spider.service.ts`; `src/lib/Middleware/SpiderMiddleware.ts` | `SpiderService` never runs `MiddlewareManager`, and `makeSpiderConfig` has no `middleware` option. | The middleware system has no effect on a crawl; callers must run the pipeline themselves. |
 
 ### Events
 
@@ -50,6 +49,7 @@ semantics.
 
 | Location | Defect | Commit |
 | --- | --- | --- |
+| `src/lib/Spider/Spider.service.ts`; `src/lib/Middleware/SpiderMiddleware.ts` | #5: `SpiderService` never ran `MiddlewareManager`, and `makeSpiderConfig` had no `middleware` option. The crawl now runs `SpiderConfig.middleware` around every fetch. Regression test added. | `main` |
 | `src/lib/Spider/Spider.service.ts:2485–2660` (`resume`) | #1: `resume` ignored `stateKey` and `persistence`, read the scheduler, and looked for a `pendingUrls` field, so it never crawled. It now loads the state through `persistence` and crawls its `pendingRequests`. Regression test added. | `main` |
 | `src/lib/Spider/Spider.service.ts` (`crawl`); `src/lib/Config/SpiderConfig.service.ts` (`enableResumability`) | #2: `crawl` never wrote resumability state. A `saveState: { key, persistence }` option now saves the start URLs as pending and updates the state as each site finishes. Regression test added. | `main` |
 | `src/lib/Resumability/backends/PostgresStorageBackend.ts` (`listSessions`) | #25: the row type declared `created_at` as `string`, but the `pg` driver returns a `Date`. It is now `Date \| string`; both forms decode. Covered by the Postgres round-trip test. | `main` |

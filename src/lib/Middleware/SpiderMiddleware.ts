@@ -78,8 +78,8 @@ export interface SpiderMiddleware {
  * - Exceptions are processed in reverse order until one middleware recovers;
  *   that recovery is the result and earlier middleware are not called
  *
- * The crawl in `SpiderService` does not run this pipeline. Callers invoke it
- * themselves.
+ * `SpiderService.crawl` runs this pipeline around every page fetch for the
+ * middleware in `SpiderConfig.middleware`. Callers may also invoke it directly.
  *
  * @example
  * ```typescript

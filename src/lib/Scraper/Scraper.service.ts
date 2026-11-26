@@ -165,6 +165,8 @@ export class ScraperService extends Context.Service<ScraperService>()(
        *                      undici fetch path exactly.
        * @param followRedirects - Passed to the adapter; `false` returns a 3xx
        *                          response as the page (default: true)
+       * @param requestHeaders - Extra request headers, such as those set by
+       *                  middleware; the adapter's User-Agent still wins
        * @returns Effect containing `{ pageData, finalUrl }`: the validated page data and the URL after redirects
        *
        * @example
@@ -177,7 +179,8 @@ export class ScraperService extends Context.Service<ScraperService>()(
         depth = 0,
         userAgent: string = 'JambudipaSpider/1.0',
         httpAdapter?: HttpAdapter | HttpAdapterSelector,
-        followRedirects = true
+        followRedirects = true,
+        requestHeaders?: Readonly<Record<string, string>>
       ) =>
         Effect.gen(function* () {
           const startTime = yield* DateTime.now;
@@ -197,6 +200,7 @@ export class ScraperService extends Context.Service<ScraperService>()(
             timeoutMs,
             requestId,
             followRedirects,
+            ...(requestHeaders ? { headers: requestHeaders } : {}),
           };
           const adapter = resolveAdapter(
             httpAdapter,

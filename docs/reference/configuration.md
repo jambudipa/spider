@@ -265,6 +265,7 @@ is optional at the call site.
 | `userAgentStrategy` | [`UserAgentStrategy`](#useragentstrategy) | unset | When set, it replaces `userAgent`. Unset is the same as `{ kind: 'static', userAgent }`. |
 | `fetchRetry` | [`FetchRetryConfig`](#fetchretryconfig) | `defaultFetchRetry` | Retry policy for each page fetch. |
 | `httpAdapter` | `HttpAdapter \| HttpAdapterSelector` | unset | The fetcher for every page, or a function that picks one for each request. Unset uses `defaultUndiciAdapter`. See [HTTP adapter](./http-adapter.md). |
+| `middleware` | `ReadonlyArray<SpiderMiddleware>` | unset | Run around every page fetch: `processRequest` before it (its headers reach the adapter; `User-Agent` stays the resolved user agent), `processResponse` on the parsed page, `processException` after the last failed attempt. A recovery becomes the page. A failing hook is a fetch failure. Each retry attempt runs `processRequest` again. See [middleware](./middleware.md). |
 
 ### Retry, stop, and resumption
 

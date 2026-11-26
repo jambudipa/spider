@@ -207,10 +207,9 @@ const CrawlResult = {
  *     Effect.sync(() => console.log(result.pageData.url))
  *   );
  *
- *   // `crawl` returns `{ completed: true }`; read page counts from
- *   // `SpiderCompleteEvent` through a `SpiderEventSink`.
+ *   // `crawl` resolves to the same totals as `SpiderCompleteEvent`.
  *   const result = yield* spider.crawl('https://example.com', collectSink);
- *   console.log(`Completed: ${result.completed}`);
+ *   console.log(`Scraped ${result.totalPages} pages`);
  * });
  * ```
  *
@@ -311,7 +310,7 @@ const makeSpiderService = (config: SpiderConfigService) =>
          * @param startingUrls - The starting URL(s) for crawling (single string or array)
          * @param sink - Sink to process crawl results as they're produced
          * @param options - Optional enhanced link extraction configuration
-         * @returns Effect containing `{ completed: true }`; read page counts from `SpiderCompleteEvent`
+         * @returns Effect containing `{ completed: true, totalDomains, totalPages }`, the totals that `SpiderCompleteEvent` also carries
          *
          * @example
          * Basic usage:
@@ -871,21 +870,19 @@ const makeSpiderService = (config: SpiderConfigService) =>
               // per start URL when `domainRetry` runs retries). `totalPages`
               // sums scraped pages across all passes — when retries recover
               // pages on later passes, those scrapes are real work and count.
-              yield* events.emit(
-                new SpiderCompleteEvent({
-                  details: {
-                    totalDomains: resolvedEntries.length,
-                    totalPages: results.reduce(
-                      (sum, r) => sum + (r.pagesScraped || 0),
-                      0
-                    ),
-                  },
-                })
-              );
+              const totals = {
+                totalDomains: resolvedEntries.length,
+                totalPages: results.reduce(
+                  (sum, r) => sum + (r.pagesScraped || 0),
+                  0
+                ),
+              };
+              yield* events.emit(new SpiderCompleteEvent({ details: totals }));
 
               // All results have been processed through the sink
               return {
                 completed: true,
+                ...totals,
               };
             })
           ),

@@ -140,6 +140,12 @@ describe('crawl regressions (docs/bugs.md)', () => {
     expect(() => makeSpiderConfig({ maxDepth: -1 })).toThrow(/maxDepth/);
   });
 
+  it('should resolve crawl with the domain and page totals when it completes (bug 11)', async () => {
+    serveSite({ '/': page('home', ['/a']), '/a': page('a') });
+    const { returned } = await runCrawl(['https://bug11-a.test/', 'https://bug11-b.test/'], {});
+    expect(returned).toEqual({ completed: true, totalDomains: 2, totalPages: 4 });
+  });
+
   it('should count only fetched pages in the totals when robots.txt refuses a URL (bug 15)', async () => {
     serveSite({
       '/robots.txt': 'User-agent: *\nDisallow: /private',

@@ -31,7 +31,6 @@ semantics.
 | 7 | Medium | `src/lib/Spider/Spider.service.ts:2382` | `Fiber.join(f).pipe(Effect.catchCause(() => Effect.void))` discards a worker's whole cause. Since Effect 4.0, `Effect.retry` does not retry a cause that mixes a typed fetch failure with a defect, and `Effect.catch` does not map it to a `CrawlResultError`. | A defect inside an `HttpAdapter` (for example in a finalizer) ends the worker with no result, event or log. Pure defects behaved like this on `rc.112` too. **Needs a decision:** map such causes to `CrawlResultError` with `kind: 'other'`? |
 | 8 | Medium | `src/lib/Scheduler/SpiderScheduler.service.ts:431–434` | `SpiderSchedulerService.layer` is built with `Layer.provide(SpiderConfig.layer)`, the default config. | A caller's `SpiderConfig` (URL normalisation settings) does not reach the scheduler. |
 | 10 | Low | `src/lib/Scheduler/SpiderScheduler.service.ts` | The live queue is FIFO; `PriorityRequest.priority` is used only to sort a restored queue. | Priorities set on enqueue have no effect. |
-| 11 | Low | `src/lib/Spider/Spider.service.ts:883` | `crawl` resolves to `{ completed: true }` only. | No statistics from the call; read `SpiderCompleteEvent` instead. |
 
 ### Events
 
@@ -68,6 +67,7 @@ semantics.
 
 | Location | Defect | Commit |
 | --- | --- | --- |
+| `src/lib/Spider/Spider.service.ts:883` | #11: `crawl` resolved to `{ completed: true }` only; it now also returns `totalDomains` and `totalPages`. Regression test added. | `main` |
 | `src/lib/Spider/Spider.service.ts:505` | #14: `SpiderStoppedEvent.totalPages` was hard-coded to `0`. Regression test added. | `main` |
 | `src/lib/Spider/Spider.service.ts:2111` | #15: `DomainComplete.pagesScraped` and `SpiderComplete.details.totalPages` counted every URL accepted for crawling, including URLs that robots.txt refused. Regression test added. | `main` |
 | `src/lib/Spider/Spider.service.ts:1922–1923`, `:2045`, `:2414` | #9: `maxDepth` and `maxPages` were tested for truthiness, so `0` meant unlimited. `maxDepth: 0` now crawls the start URLs only; `maxPages` below 1 throws `ConfigError`. Regression tests added. | `main` |

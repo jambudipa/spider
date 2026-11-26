@@ -36,9 +36,8 @@ import { MiddlewareError } from './errors/effect-errors.js';
  *     Effect.sync(() => console.log(result.pageData.url))
  *   );
  *
- *   // SpiderService.crawl resolves to `{ completed: true }` only.
  *   const result = yield* spider.crawl('https://example.com', collectSink);
- *   console.log(`Completed: ${result.completed}`);
+ *   console.log(`Scraped ${result.totalPages} pages`);
  * });
  * ```
  *
@@ -51,8 +50,7 @@ export interface ISpider {
    *
    * @param urlString - The starting URL for crawling
    * @param sink - Sink to process crawl results as they're produced
-   * @returns Effect typed with `totalPages`; SpiderService.crawl resolves to
-   * `{ completed: true }` only and does not set `totalPages`
+   * @returns Effect containing the crawl's page total and completion flag
    */
   crawl<A, E, R>(
     _urlString: string,

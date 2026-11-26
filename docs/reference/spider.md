@@ -117,7 +117,11 @@ crawl: <A, E, R>(
   startingUrls: string | StartUrlEntry | ReadonlyArray<string | StartUrlEntry>,
   sink: Sink.Sink<A, CrawlResult, E, R>,
   options?: SpiderLinkExtractionOptions
-) => Effect.Effect<{ completed: boolean }, string | R, never>
+) => Effect.Effect<
+  { completed: boolean; totalDomains: number; totalPages: number },
+  string | R,
+  never
+>
 ```
 
 | Parameter | Type | Required | Default | Contract |
@@ -148,8 +152,10 @@ Behaviour that the code establishes:
 - **Domain retry.** When `domainRetry` is enabled, `crawl` re-runs the domains that match
   its predicate. See [How to retry failed domains](../how-to/retry-failed-domains.md).
 
-**Returns:** `{ completed: boolean }` after every domain finishes and the sink has
-received every result.
+**Returns:** `{ completed, totalDomains, totalPages }` after every domain finishes and the
+sink has received every result. `totalDomains` counts the start entries once across retry
+passes; `totalPages` counts the pages fetched successfully in every pass. They match
+`SpiderCompleteEvent.details`.
 
 **Failures:** fetch failures do not fail the Effect; each one arrives in the sink as a
 `CrawlResultError`. The error channel carries the sink's own error type `R` as declared,

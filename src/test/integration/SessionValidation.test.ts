@@ -163,6 +163,19 @@ describe('SessionValidationService', () => {
     expect(result.reason).toBe('marker-absent-from-session');
   });
 
+  it('reads a selector the browser rejects as an unseen marker, not a defect', async () => {
+    // Playwright rejects `count()` for a selector it cannot parse. The probe
+    // must treat that as "not seen" rather than dying.
+    const result = await validate({
+      url: `${origin}/my-account`,
+      marker: { selector: '[data-testid=' },
+      settleMs: 200,
+    });
+
+    expect(result.valid).toBe(false);
+    expect(result.reason).toBe('marker-absent-from-session');
+  });
+
   it('reads the marker after the settle window, not at navigation', async () => {
     // The marker mounts 100ms after load. A zero settle window must not call a
     // valid session rejected by accident of timing — it must fail for the

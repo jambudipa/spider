@@ -183,7 +183,7 @@ const readMarker = (
       Option.match({
         onNone: () => Effect.succeed(false),
         onSome: (selector) =>
-          Effect.promise(() => page.locator(selector).first().count()).pipe(
+          Effect.tryPromise(() => page.locator(selector).first().count()).pipe(
             Effect.map((count) => count > 0),
             Effect.orElseSucceed(() => false)
           ),
@@ -195,7 +195,7 @@ const readMarker = (
       Option.match({
         onNone: () => Effect.succeed(false),
         onSome: (text) =>
-          Effect.promise(() => page.locator('body').innerText()).pipe(
+          Effect.tryPromise(() => page.locator('body').innerText()).pipe(
             Effect.map((body) => body.includes(text)),
             Effect.orElseSucceed(() => false)
           ),

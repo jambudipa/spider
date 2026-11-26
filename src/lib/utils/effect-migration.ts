@@ -17,8 +17,10 @@ export const safeJsonParse = <E>(
   );
 
 /**
- * Convert nullable value to Option with logging
- * Returns an Effect when logging is needed, otherwise returns the Option directly
+ * Convert a nullable value to an Option inside an Effect.
+ *
+ * The result is always an Effect. When `logContext` is given and the value is
+ * absent, it also writes a debug log naming that context.
  */
 export const toOption = <T>(
   value: T | null | undefined,
@@ -48,7 +50,11 @@ export const fromPromise = <A, E>(
   });
 
 /**
- * Helper for parallel resource cleanup with error collection
+ * Run each resource's cleanup and collect every outcome instead of stopping at
+ * the first failure.
+ *
+ * The cleanups run one after another (`Effect.all` with its default
+ * sequential concurrency), and the result holds one `Result` per resource.
  */
 export const cleanupResources = <E>(
   resources: Array<{

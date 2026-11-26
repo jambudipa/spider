@@ -274,12 +274,6 @@ export interface SpiderLinkExtractionOptions {
 }
 
 /**
- * Builds a spider implementation that captures one resolved configuration.
- *
- * Construction acquires the supporting crawler services once. Public crawl
- * methods then avoid leaking `SpiderConfig` as a runtime requirement.
- */
-/**
  * Returns the raw `href` values of the page's `rel="nofollow"` links, so the
  * crawl can drop them when `respectNoFollow` is on. Raw values match what
  * `LinkExtractorService` returns before resolution.
@@ -296,6 +290,12 @@ const noFollowHrefs = (html: string): ReadonlyArray<string> => {
     .get();
 };
 
+/**
+ * Builds a spider implementation that captures one resolved configuration.
+ *
+ * Construction acquires the supporting crawler services once. Public crawl
+ * methods then avoid leaking `SpiderConfig` as a runtime requirement.
+ */
 const makeSpiderService = (config: SpiderConfigService) =>
   Effect.gen(function* () {
       const robots = yield* RobotsService;

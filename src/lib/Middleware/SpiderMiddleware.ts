@@ -75,9 +75,8 @@ export interface SpiderMiddleware {
  * The MiddlewareManager orchestrates the execution of middleware in the correct order:
  * - Requests are processed forward through the middleware array
  * - Responses are processed in reverse order (last middleware first)
- * - Exceptions are processed in reverse order; each middleware's answer replaces
- *   the previous one, so the first-listed middleware that implements
- *   `processException` decides the result
+ * - Exceptions are processed in reverse order until one middleware recovers;
+ *   that recovery is the result and earlier middleware are not called
  *
  * The crawl in `SpiderService` does not run this pipeline. Callers invoke it
  * themselves.
@@ -159,10 +158,9 @@ export class MiddlewareManager extends Context.Service<MiddlewareManager>()(
        * Processes an exception through the middleware pipeline in reverse order.
        *
        * Each middleware that implements `processException` runs, from last to
-       * first, and its result replaces the previous result. A recovery
-       * (`Option.some`) from a later middleware is therefore discarded when an
-       * earlier-listed middleware returns `Option.none()`. The returned value is
-       * the answer of the first-listed middleware that implements the hook.
+       * first, until one recovers with `Option.some`. That recovery is the
+       * result, and the earlier-listed middleware are not called. When none
+       * recovers, the result is `Option.none()`.
        *
        * @param error - The error that occurred
        * @param request - The request that caused the error
@@ -178,7 +176,7 @@ export class MiddlewareManager extends Context.Service<MiddlewareManager>()(
           middlewares.slice().reverse(),
           () => Option.none<SpiderResponse>(),
           (res, middleware) =>
-            middleware.processException
+            Option.isNone(res) && middleware.processException
               ? middleware.processException(error, request)
               : Effect.succeed(res)
         ),

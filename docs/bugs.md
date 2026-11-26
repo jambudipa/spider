@@ -47,7 +47,6 @@ semantics.
 
 | # | Severity | Location | Behaviour | Consequence |
 | --- | --- | --- | --- | --- |
-| 21 | Medium | `src/lib/Middleware/SpiderMiddleware.ts:161` (`MiddlewareManager.processException`) | Each hook's result replaces the previous one, so the first-listed middleware with the hook decides. | A recovery returned by a later middleware is lost. |
 | 22 | Low | `src/lib/api-facades.ts:232` | `IMiddlewareManager.processException` is typed `SpiderResponse \| null`; the implementation returns an `Option`. | The facade type does not match the service. |
 | 23 | Low | `src/lib/api-facades.ts:68` | `ISpider.getVisitedUrls` is declared, but `SpiderService` has no such method; `ISpider.crawl` is typed with a `totalPages` the service does not return. | Code written against the facade does not run against the service. |
 
@@ -62,6 +61,7 @@ semantics.
 
 | Location | Defect | Commit |
 | --- | --- | --- |
+| `src/lib/Middleware/SpiderMiddleware.ts:161` (`MiddlewareManager.processException`) | #21: `MiddlewareManager.processException` let each hook's result replace the previous one, so a later recovery was lost. The chain now stops at the first recovery. Regression test added. | `main` |
 | `src/lib/Scheduler/SpiderScheduler.service.ts` | #10: The live queue was FIFO; `priority` only sorted a restored queue. `dequeue` now returns the highest priority first, FIFO within a priority. Regression test added. | `main` |
 | `src/lib/Scheduler/SpiderScheduler.service.ts:431–434` | #8: `SpiderSchedulerService.layer` built in the default `SpiderConfig.layer`, so a caller's config never reached the scheduler. The layer now requires `SpiderConfig`. Regression test added. | `main` |
 | `src/lib/Robots/Robots.service.ts:410`, `:446` | #6: `checkUrl` parsed `robots.txt` without a user agent, so only the `*` group applied. It now applies the group for the spider's user agent, per RFC 9309. Regression tests added. | `main` |

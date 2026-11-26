@@ -126,3 +126,34 @@ describe('SpiderMiddleware', () => {
     expect(headers['User-Agent']).toBe('Second/2.0');
   });
 });
+
+describe('MiddlewareManager.processException (docs/bugs.md #21)', () => {
+  it('should keep a later middleware recovery when an earlier one returns none', async () => {
+    const calls: string[] = [];
+    const recovered = makeResponse('https://example.com/recovered');
+    const result = await run(
+      Effect.gen(function* () {
+        const manager = yield* MiddlewareManager;
+        return yield* manager.processException(new Error('boom'), makeRequest(), [
+          {
+            processException: () =>
+              Effect.sync(() => {
+                calls.push('first');
+                return Option.none();
+              }),
+          },
+          {
+            processException: () =>
+              Effect.sync(() => {
+                calls.push('second');
+                return Option.some(recovered);
+              }),
+          },
+        ]);
+      })
+    );
+    expect(result).toEqual(Option.some(recovered));
+    // The recovery from the last-listed middleware ends the chain.
+    expect(calls).toEqual(['second']);
+  });
+});

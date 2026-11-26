@@ -231,7 +231,7 @@ class MiddlewareManager {
 | --- | --- | --- |
 | `processRequest` | First to last | Each stage receives the output of the previous stage. |
 | `processResponse` | Last to first | Each stage receives the output of the previous stage and the original request. |
-| `processException` | Last to first | The result of the last hook that runs, which is the hook of the first middleware in the array that defines `processException`. A middleware without the hook passes the previous result through. The start value is `Option.none()`. |
+| `processException` | Last to first | The first `Option.some` recovery. Once a hook recovers, the hooks of earlier-listed middleware do not run. A middleware without the hook is skipped. When no hook recovers, the result is `Option.none()`. |
 
 **Requirements:** `MiddlewareManager.layer` has no requirements.
 
@@ -417,7 +417,7 @@ create(): {
 | `responses_success` | The status code is 200 to 299. |
 | `responses_error` | The status code is 400 or higher. |
 | `bytes_downloaded` | A response passes; the increment is the length of `pageData.html`. |
-| `exceptions` | An error passes `processException`. |
+| `exceptions` | An error reaches this middleware's `processException`. A recovery by a later-listed middleware stops the error before it arrives. |
 | `exception_<ConstructorName>` | An error of that constructor passes. |
 | `runtime_seconds` | Always present in `getStats()`; seconds since the layer built. |
 

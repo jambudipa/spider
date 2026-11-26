@@ -153,7 +153,7 @@ export class RedisStorageBackend implements StorageBackend {
   ): Effect.Effect<void, PersistenceError> => {
     const self = this;
     return Effect.gen(function* () {
-      const serialized = yield* Schema.encodeEffect(Schema.fromJsonString(SpiderState))(
+      const serialized = yield* Schema.encodeEffect(Schema.fromJsonString(Schema.toCodecJson(SpiderState)))(
         state
       ).pipe(
         Effect.mapError(
@@ -201,7 +201,7 @@ export class RedisStorageBackend implements StorageBackend {
         Option.match({
           onNone: () => Effect.succeed(Option.none<SpiderState>()),
           onSome: (value) =>
-            Schema.decodeEffect(Schema.fromJsonString(SpiderState))(value).pipe(
+            Schema.decodeEffect(Schema.fromJsonString(Schema.toCodecJson(SpiderState)))(value).pipe(
               Effect.map(Option.some),
               Effect.mapError(
                 (error) =>
@@ -263,7 +263,7 @@ export class RedisStorageBackend implements StorageBackend {
   saveDelta = (delta: StateDelta): Effect.Effect<void, PersistenceError> => {
     const self = this;
     return Effect.gen(function* () {
-      const serialized = yield* Schema.encodeEffect(Schema.fromJsonString(StateDelta))(
+      const serialized = yield* Schema.encodeEffect(Schema.fromJsonString(Schema.toCodecJson(StateDelta)))(
         delta
       ).pipe(
         Effect.mapError(
@@ -328,7 +328,7 @@ export class RedisStorageBackend implements StorageBackend {
           const deltasKey = `${self.keyPrefix}:deltas:${sessionId}`;
           for (const delta of sessionDeltas) {
             const serialized = yield* Schema.encodeEffect(
-              Schema.fromJsonString(StateDelta)
+              Schema.fromJsonString(Schema.toCodecJson(StateDelta))
             )(delta).pipe(
               Effect.mapError(
                 (error) =>
@@ -392,7 +392,7 @@ export class RedisStorageBackend implements StorageBackend {
 
       let deltas = Chunk.empty<StateDelta>();
       for (const serialized of serializedDeltas) {
-        const decoded = yield* Schema.decodeEffect(Schema.fromJsonString(StateDelta))(
+        const decoded = yield* Schema.decodeEffect(Schema.fromJsonString(Schema.toCodecJson(StateDelta)))(
           serialized
         ).pipe(
           Effect.mapError(
@@ -428,7 +428,7 @@ export class RedisStorageBackend implements StorageBackend {
         timestamp: DateTime.formatIso(now),
       };
       const serialized = yield* Schema.encodeEffect(
-        Schema.fromJsonString(SnapshotDataSchema)
+        Schema.fromJsonString(Schema.toCodecJson(SnapshotDataSchema))
       )(snapshotData).pipe(
         Effect.mapError(
           (error) =>
@@ -482,7 +482,7 @@ export class RedisStorageBackend implements StorageBackend {
               Option.none<{ state: SpiderState; sequence: number }>()
             ),
           onSome: (value) =>
-            Schema.decodeEffect(Schema.fromJsonString(SnapshotDataSchema))(value).pipe(
+            Schema.decodeEffect(Schema.fromJsonString(Schema.toCodecJson(SnapshotDataSchema)))(value).pipe(
               Effect.map((snapshotData) =>
                 Option.some({
                   state: snapshotData.state,
@@ -556,7 +556,7 @@ export class RedisStorageBackend implements StorageBackend {
           Option.match({
             onNone: () => Effect.void,
             onSome: (value) =>
-              Schema.decodeEffect(Schema.fromJsonString(SpiderState))(value).pipe(
+              Schema.decodeEffect(Schema.fromJsonString(Schema.toCodecJson(SpiderState)))(value).pipe(
                 Effect.tap((state) =>
                   Effect.sync(() => {
                     sessions = Chunk.append(sessions, state.key);

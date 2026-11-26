@@ -1,4 +1,4 @@
-import { Context, Effect, Layer, MutableHashMap, Option } from 'effect';
+import { Chunk, Context, Effect, Layer, MutableHashMap, Option } from 'effect';
 import { RobotsTxtError } from '../errors/effect-errors.js';
 
 /**
@@ -155,7 +155,7 @@ const parseRobotsTxt = (content: string, userAgent = '*'): RobotsRules => {
     rules: RobotsRule[];
     crawlDelay: Option.Option<number>;
   };
-  const groups: Group[] = [];
+  let groups = Chunk.empty<Group>();
   let current: Group | undefined;
   let groupHasRules = false;
 
@@ -173,7 +173,7 @@ const parseRobotsTxt = (content: string, userAgent = '*'): RobotsRules => {
       // A `User-agent` line after any rule line starts a fresh group.
       if (current === undefined || groupHasRules) {
         current = { agents: [], rules: [], crawlDelay: Option.none() };
-        groups.push(current);
+        groups = Chunk.append(groups, current);
         groupHasRules = false;
       }
       current.agents.push(value.toLowerCase());
@@ -200,12 +200,13 @@ const parseRobotsTxt = (content: string, userAgent = '*'): RobotsRules => {
     }
   }
 
+  const all = Chunk.toReadonlyArray(groups);
   const named =
     wanted !== '' && wanted !== '*'
-      ? groups.filter((g) => g.agents.includes(wanted))
+      ? all.filter((g) => g.agents.includes(wanted))
       : [];
   const applicable =
-    named.length > 0 ? named : groups.filter((g) => g.agents.includes('*'));
+    named.length > 0 ? named : all.filter((g) => g.agents.includes('*'));
   const crawlDelay = Option.firstSomeOf(applicable.map((g) => g.crawlDelay));
 
   return {

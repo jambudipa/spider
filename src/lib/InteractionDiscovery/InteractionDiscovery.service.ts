@@ -1,4 +1,4 @@
-import { Context, Data, Effect, Layer, MutableHashSet, Option } from 'effect';
+import { Context, Data, Duration, Effect, Layer, MutableHashSet, Option } from 'effect';
 import type { Page, Request as PlaywrightRequest } from 'playwright';
 
 /**
@@ -426,7 +426,7 @@ export class InteractionDiscoveryService extends Context.Service<InteractionDisc
                 // own traffic, and is recorded with no attribution.
                 const baselineMs = options?.baselineMs ?? 0;
                 if (baselineMs > 0) {
-                  yield* Effect.promise(() => page.waitForTimeout(baselineMs));
+                  yield* Effect.sleep(Duration.millis(baselineMs));
                 }
 
                 for (const control of controls) {
@@ -444,8 +444,8 @@ export class InteractionDiscoveryService extends Context.Service<InteractionDisc
                       catch: (error) =>
                         error instanceof Error ? error.message : String(error),
                     });
-                    yield* Effect.promise(() =>
-                      page.waitForTimeout(control.settleMs ?? defaultSettleMs)
+                    yield* Effect.sleep(
+                      Duration.millis(control.settleMs ?? defaultSettleMs)
                     );
                   }).pipe(
                     Effect.as(true),

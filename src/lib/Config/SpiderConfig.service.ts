@@ -455,9 +455,9 @@ export interface SpiderConfigOptions {
   readonly blockedDomains?: string[];
   /** Allowed URL protocols (default: ['http:', 'https:', 'file:', 'ftp:']) */
   readonly allowedProtocols: string[];
-  /** Whether to follow HTTP redirects (default: true) */
+  /** Intended to control HTTP redirects (default: true). Not read by the crawl; stored only. */
   readonly followRedirects: boolean;
-  /** Whether to respect rel="nofollow" attributes (default: true) */
+  /** Intended to honour rel="nofollow" (default: true). Not read by the crawl; stored only. */
   readonly respectNoFollow: boolean;
   /**
    * File extension filtering configuration.
@@ -500,9 +500,9 @@ export interface SpiderConfigOptions {
    * Use fileExtensionFilters for more granular control.
    */
   readonly skipFileExtensions?: string[];
-  /** Maximum concurrent requests across all domains (default: 10) */
+  /** Intended cap on concurrent requests across all domains (default: 10). Not read by the crawl; stored only. */
   readonly maxConcurrentRequests: number;
-  /** Maximum requests per second per domain (default: 2) */
+  /** Intended per-domain requests-per-second cap (default: 2). Not read by the crawl; stored only. */
   readonly maxRequestsPerSecondPerDomain: number;
   /**
    * Whether to normalize URLs for deduplication (default: true).
@@ -536,9 +536,9 @@ export interface SpiderConfigOptions {
    */
   readonly customUrlFilters?: RegExp[];
   /**
-   * Whether to enable resumable crawling support (default: false).
-   * When enabled, the spider can save its state and resume interrupted crawls.
-   * Requires configuring a StatePersistence implementation.
+   * Whether `SpiderService.resume` may run (default: false).
+   * The flag only gates `resume`, which fails with `ConfigError` when it is
+   * false. The crawl does not save state, whatever the value.
    *
    * @default false
    */
@@ -706,15 +706,15 @@ export interface SpiderConfigService {
   getMaxDepth: () => Effect.Effect<number | undefined>;
   /** Get maximum pages to crawl per domain (undefined if unset; the crawl also treats 0 as unlimited) */
   getMaxPages: () => Effect.Effect<number | undefined>;
-  /** Check if redirects should be followed */
+  /** Return the stored `followRedirects` value; the crawl does not call this. */
   shouldFollowRedirects: () => Effect.Effect<boolean>;
-  /** Check if nofollow attributes should be respected */
+  /** Return the stored `respectNoFollow` value; the crawl does not call this. */
   shouldRespectNoFollow: () => Effect.Effect<boolean>;
-  /** Get file extensions to skip */
+  /** Return the legacy `skipFileExtensions` list, or `[]`; not the extension list that the URL filter applies. */
   getSkipFileExtensions: () => Effect.Effect<string[]>;
-  /** Get maximum concurrent requests across all domains */
+  /** Return the stored `maxConcurrentRequests` value; the crawl does not call this. */
   getMaxConcurrentRequests: () => Effect.Effect<number>;
-  /** Get maximum requests per second per domain */
+  /** Return the stored `maxRequestsPerSecondPerDomain` value; the crawl does not call this. */
   getMaxRequestsPerSecondPerDomain: () => Effect.Effect<number>;
   /** Check if URLs should be normalized for deduplication */
   shouldNormalizeUrlsForDeduplication: () => Effect.Effect<boolean>;

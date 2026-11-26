@@ -450,7 +450,7 @@ These type-only interfaces describe the service shapes without the Effect servic
 
 | Interface | Describes | Difference from the service |
 | --- | --- | --- |
-| `IMiddlewareManager` | [`MiddlewareManager`](#middlewaremanager) | `processException` returns `Effect<SpiderResponse \| null, MiddlewareError>`. The service returns `Option<SpiderResponse>`. |
+| `IMiddlewareManager` | [`MiddlewareManager`](#middlewaremanager) | None. |
 | `IRateLimitMiddleware` | [`RateLimitMiddleware`](#ratelimitmiddleware) | None. |
 | `ILoggingMiddleware` | [`LoggingMiddleware`](#loggingmiddleware) | None. |
 | `IUserAgentMiddleware` | [`UserAgentMiddleware`](#useragentmiddleware) | None. |

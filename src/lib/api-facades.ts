@@ -7,7 +7,7 @@
  * @group Services
  */
 
-import { Effect, Sink } from 'effect';
+import { Effect, Option, Sink } from 'effect';
 import { CrawlResult, CrawlTask } from './Spider/Spider.service.js';
 import {
   PriorityRequest,
@@ -224,14 +224,13 @@ export interface IMiddlewareManager {
    * @param error - The error that occurred
    * @param request - The request that caused the error
    * @param middlewares - Array of middleware to apply
-   * @returns Effect containing the recovered response, or null when none recovers.
-   * The MiddlewareManager implementation returns an `Option` instead
+   * @returns Effect containing the first recovery, or `Option.none()` when none recovers
    */
   processException(
     _error: Error,
     _request: SpiderRequest,
     _middlewares: SpiderMiddleware[]
-  ): Effect.Effect<SpiderResponse | null, MiddlewareError>;
+  ): Effect.Effect<Option.Option<SpiderResponse>, MiddlewareError>;
 }
 
 /**

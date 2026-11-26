@@ -27,7 +27,6 @@ semantics.
 | # | Severity | Location | Behaviour | Consequence |
 | --- | --- | --- | --- | --- |
 | 5 | High | `src/lib/Spider/Spider.service.ts`; `src/lib/Middleware/SpiderMiddleware.ts` | `SpiderService` never runs `MiddlewareManager`, and `makeSpiderConfig` has no `middleware` option. | The middleware system has no effect on a crawl; callers must run the pipeline themselves. |
-| 8 | Medium | `src/lib/Scheduler/SpiderScheduler.service.ts:431–434` | `SpiderSchedulerService.layer` is built with `Layer.provide(SpiderConfig.layer)`, the default config. | A caller's `SpiderConfig` (URL normalisation settings) does not reach the scheduler. |
 | 10 | Low | `src/lib/Scheduler/SpiderScheduler.service.ts` | The live queue is FIFO; `PriorityRequest.priority` is used only to sort a restored queue. | Priorities set on enqueue have no effect. |
 
 ### Events
@@ -64,6 +63,7 @@ semantics.
 
 | Location | Defect | Commit |
 | --- | --- | --- |
+| `src/lib/Scheduler/SpiderScheduler.service.ts:431–434` | #8: `SpiderSchedulerService.layer` built in the default `SpiderConfig.layer`, so a caller's config never reached the scheduler. The layer now requires `SpiderConfig`. Regression test added. | `main` |
 | `src/lib/Robots/Robots.service.ts:410`, `:446` | #6: `checkUrl` parsed `robots.txt` without a user agent, so only the `*` group applied. It now applies the group for the spider's user agent, per RFC 9309. Regression tests added. | `main` |
 | `src/lib/Logging/SpiderEventSink.ts` (`SpiderErrorEvent`) | #12: `SpiderErrorEvent` was declared but never constructed. The crawl now emits it when a worker fiber dies with a non-interrupt cause. Regression test added. | `main` |
 | `src/lib/Spider/Spider.service.ts:2382` | #7: A cause that mixed a typed fetch failure with a defect, or a pure defect, ended the worker with no result. The fetch now maps it to `CrawlResultError` with `kind: 'other'`. Regression test added. | `main` |

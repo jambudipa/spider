@@ -34,10 +34,8 @@
  *
  * const spiderLayer = SpiderService.layer.pipe(
  *   Layer.provideMerge(
- *     Layer.mergeAll(
- *       SpiderConfig.layerWith({ enableResumability: true }),
- *       SpiderSchedulerService.layer,
- *       resumabilityLayer
+ *     Layer.mergeAll(SpiderSchedulerService.layer, resumabilityLayer).pipe(
+ *       Layer.provideMerge(SpiderConfig.layerWith({ enableResumability: true }))
  *     )
  *   )
  * );

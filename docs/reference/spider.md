@@ -275,8 +275,11 @@ const resumeProgram = Effect.gen(function* () {
         Layer.mergeAll(
           ResumabilityService.layer,
           SpiderSchedulerService.layer,
-          SpiderConfig.layerWith(makeSpiderConfig({ enableResumability: true })),
           SpiderEventSinkNoop
+        ).pipe(
+          Layer.provideMerge(
+            SpiderConfig.layerWith(makeSpiderConfig({ enableResumability: true }))
+          )
         )
       )
     )

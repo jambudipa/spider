@@ -423,13 +423,13 @@ export class SpiderSchedulerService extends Context.Service<SpiderSchedulerServi
   }
 ) {
   /**
-   * Builds the scheduler with the default `SpiderConfig.layer` built in.
+   * Builds the scheduler from the caller's `SpiderConfig`.
    *
-   * A `SpiderConfig` that the caller provides does not reach this layer, so
-   * URL normalisation for fingerprints always follows the default setting.
+   * Provide `SpiderConfig.layer` or `SpiderConfig.layerWith` below this
+   * layer; its URL normalisation setting decides how fingerprints are built.
    */
   static readonly layer = Layer.effect(
     SpiderSchedulerService,
     SpiderSchedulerService.make
-  ).pipe(Layer.provide(SpiderConfig.layer));
+  );
 }

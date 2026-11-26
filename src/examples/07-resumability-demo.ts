@@ -228,9 +228,8 @@ const mainEffect = program.pipe(
         Layer.mergeAll(
           ResumabilityService.layer,
           SpiderSchedulerService.layer,
-          SpiderConfig.layerWith(config),
           SpiderEventSinkNoop
-        )
+        ).pipe(Layer.provideMerge(SpiderConfig.layerWith(config)))
       )
     )
   ),

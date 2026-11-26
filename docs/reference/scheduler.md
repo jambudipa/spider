@@ -49,7 +49,7 @@ class SpiderSchedulerService {
 }
 ```
 
-**Requirements:** `SpiderSchedulerService.layer` has no requirements. It is built with `SpiderConfig.layer`, the default configuration, so a `SpiderConfig` that the caller provides beside it does not reach the scheduler.
+**Requirements:** `SpiderSchedulerService.layer` requires `SpiderConfig`. Provide `SpiderConfig.layer` or `SpiderConfig.layerWith(config)` below it; the config's `normalizeUrlsForDeduplication` decides how fingerprints are built. In a `Layer.mergeAll` next to other layers, apply the config with `Layer.provideMerge` so it reaches the scheduler.
 
 ### Fingerprints and deduplication
 
@@ -88,8 +88,9 @@ The queue is first in, first out. `dequeue` returns tasks in the order `enqueue`
 - `enqueue`, `dequeue`, `restoreFromState` and `restore` fail with the error of the `StatePersistence` method they call.
 
 ```ts
-import { Effect, Option } from 'effect';
+import { Effect, Layer, Option } from 'effect';
 import {
+  SpiderConfig,
   SpiderSchedulerService,
   SpiderStateKey,
   type SpiderState,
@@ -109,6 +110,8 @@ const memoryPersistence: StatePersistence = {
   deleteState: (k) => Effect.sync(() => void saved.delete(k.id)),
 };
 
+const schedulerLayer = SpiderSchedulerService.layer.pipe(Layer.provide(SpiderConfig.layer));
+
 export const program = Effect.gen(function* () {
   const scheduler = yield* SpiderSchedulerService;
   yield* scheduler.configurePersistence(memoryPersistence, key);
@@ -118,13 +121,13 @@ export const program = Effect.gen(function* () {
   const next = yield* scheduler.dequeue(); // next.fingerprint === 'https://example.com/:0'
   const state = yield* scheduler.getState(); // state.totalProcessed === 1
   return { added, duplicate, url: next.request.url, processed: state.totalProcessed };
-}).pipe(Effect.provide(SpiderSchedulerService.layer));
+}).pipe(Effect.provide(schedulerLayer));
 
 export const resume = Effect.gen(function* () {
   const scheduler = yield* SpiderSchedulerService;
   const restored = yield* scheduler.restore(memoryPersistence, key);
   return restored ? yield* scheduler.size() : 0;
-}).pipe(Effect.provide(SpiderSchedulerService.layer));
+}).pipe(Effect.provide(schedulerLayer));
 ```
 
 ## SpiderStateKey

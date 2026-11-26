@@ -100,6 +100,7 @@ interface HttpAdapterRequest {
   readonly timeoutMs: number;
   readonly headers?: Readonly<Record<string, string>>;
   readonly requestId: string;
+  readonly followRedirects?: boolean;
 }
 ```
 
@@ -110,6 +111,7 @@ interface HttpAdapterRequest {
 | `timeoutMs` | `number` | Yes | Hard deadline in milliseconds. The adapter must abort when it passes. The scraper sends `30000`. |
 | `headers` | `Readonly<Record<string, string>>` | No | Extra request headers, reserved for future use. The spider does not populate this field. |
 | `requestId` | `string` | Yes | A per-request identifier for adapter logs and correlation. The scraper sends a random UUID. |
+| `followRedirects` | `boolean` | No | `SpiderConfig.followRedirects`. When `false`, return a 3xx response as the response instead of following it. Absent means follow. |
 
 ```ts
 import type { HttpAdapterRequest } from '@jambudipa/spider';
@@ -258,6 +260,7 @@ Behaviour:
 | Timeout | Applies `request.timeoutMs` to the fetch. A `timeoutMs` that is not a positive finite number fails at once with `kind: 'other'`. |
 | Cancellation | The `AbortSignal` from `Effect.tryPromise` reaches `fetch`, so fiber interruption releases the socket. |
 | Body read | Reads the full body as text with a separate 10-second limit. When that limit passes, it cancels the body stream, logs a warning with `event: 'response_text_abort_triggered'`, and fails with `kind: 'timeout'`. |
+| Redirects | Sends `redirect: 'manual'` when `request.followRedirects` is `false`, so a 3xx response comes back as the page; otherwise `redirect: 'follow'`. |
 | Status codes | Returns every status, including 4xx and 5xx, as a successful `HttpAdapterResponse`. |
 | Request headers | Sends `request.headers` first and `User-Agent: request.userAgent` last, so a `User-Agent` in `headers` is ignored. |
 | Response headers | Flattens headers into a plain map. Joins all `Set-Cookie` values with `\n` under the key `set-cookie`. |

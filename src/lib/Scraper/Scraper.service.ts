@@ -163,6 +163,8 @@ export class ScraperService extends Context.Service<ScraperService>()(
        *                      undefined, {@link defaultUndiciAdapter} is
        *                      used and behaviour matches the pre-adapter
        *                      undici fetch path exactly.
+       * @param followRedirects - Passed to the adapter; `false` returns a 3xx
+       *                          response as the page (default: true)
        * @returns Effect containing `{ pageData, finalUrl }`: the validated page data and the URL after redirects
        *
        * @example
@@ -174,7 +176,8 @@ export class ScraperService extends Context.Service<ScraperService>()(
         url: string,
         depth = 0,
         userAgent: string = 'JambudipaSpider/1.0',
-        httpAdapter?: HttpAdapter | HttpAdapterSelector
+        httpAdapter?: HttpAdapter | HttpAdapterSelector,
+        followRedirects = true
       ) =>
         Effect.gen(function* () {
           const startTime = yield* DateTime.now;
@@ -193,6 +196,7 @@ export class ScraperService extends Context.Service<ScraperService>()(
             userAgent,
             timeoutMs,
             requestId,
+            followRedirects,
           };
           const adapter = resolveAdapter(
             httpAdapter,

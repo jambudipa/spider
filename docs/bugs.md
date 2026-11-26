@@ -37,7 +37,7 @@ semantics.
 
 | # | Severity | Location | Option | Note |
 | --- | --- | --- | --- | --- |
-| 16 | Low | `src/lib/Config/SpiderConfig.service.ts` | `followRedirects`, `respectNoFollow` (and their accessors). `maxConcurrentRequests` and `maxRequestsPerSecondPerDomain` are removed. | Accepted and validated, but nothing outside `SpiderConfig` reads them. |
+| 16 | Low | `src/lib/Config/SpiderConfig.service.ts` | `respectNoFollow` (and its accessor). `followRedirects` now reaches the adapter; `maxConcurrentRequests` and `maxRequestsPerSecondPerDomain` are removed. | Accepted and validated, but nothing outside `SpiderConfig` reads them. |
 | 20 | Low | `src/lib/Config/SpiderConfig.service.ts:1522` (`getSkipFileExtensions`) | — | Returns the legacy `skipFileExtensions` list or `[]`, not the list the filter applies. |
 
 ### Middleware and facade types

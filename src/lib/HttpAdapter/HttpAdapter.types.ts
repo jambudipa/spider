@@ -32,6 +32,11 @@ export interface HttpAdapterRequest {
   readonly headers?: Readonly<Record<string, string>>;
   /** Per-request id useful for adapter-side logs and correlation. */
   readonly requestId: string;
+  /**
+   * Whether to follow HTTP redirects, from `SpiderConfig.followRedirects`.
+   * When `false`, return a 3xx response as the response. Absent means `true`.
+   */
+  readonly followRedirects?: boolean;
 }
 
 /**

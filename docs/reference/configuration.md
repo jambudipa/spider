@@ -245,7 +245,7 @@ is optional at the call site.
 | `normalizeUrlsForDeduplication` | `boolean` | `true` | Normalise URLs before the duplicate check: remove trailing slashes, fragments, and default ports, and sort query parameters. |
 | `ignoreRobotsTxt` | `boolean` | `false` | Skip all `robots.txt` checks. See [robots](./robots.md). |
 | `respectNoFollow` | `boolean` | `true` | Stored and returned by `shouldRespectNoFollow()`. `SpiderService` does not read it. |
-| `followRedirects` | `boolean` | `true` | Stored and returned by `shouldFollowRedirects()`. `SpiderService` does not read it; the default adapter always follows redirects. |
+| `followRedirects` | `boolean` | `true` | Passed to the `HttpAdapter` as `request.followRedirects`. When `false`, the default adapter does not follow a redirect: the 3xx response is the page, and the crawl does not fetch its `Location`. |
 
 ### Rate and concurrency
 

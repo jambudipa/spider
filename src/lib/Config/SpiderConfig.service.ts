@@ -455,7 +455,7 @@ export interface SpiderConfigOptions {
   readonly blockedDomains?: string[];
   /** Allowed URL protocols (default: ['http:', 'https:', 'file:', 'ftp:']) */
   readonly allowedProtocols: string[];
-  /** Intended to control HTTP redirects (default: true). Not read by the crawl; stored only. */
+  /** Follow HTTP redirects (default: true). When false, a 3xx response is the page. Passed to the `HttpAdapter` as `request.followRedirects`. */
   readonly followRedirects: boolean;
   /** Intended to honour rel="nofollow" (default: true). Not read by the crawl; stored only. */
   readonly respectNoFollow: boolean;
@@ -703,7 +703,7 @@ export interface SpiderConfigService {
   getMaxDepth: () => Effect.Effect<number | undefined>;
   /** Get maximum pages to crawl per domain (undefined if unset, meaning unlimited) */
   getMaxPages: () => Effect.Effect<number | undefined>;
-  /** Return the stored `followRedirects` value; the crawl does not call this. */
+  /** Return `followRedirects`, which the crawl passes to the `HttpAdapter`. */
   shouldFollowRedirects: () => Effect.Effect<boolean>;
   /** Return the stored `respectNoFollow` value; the crawl does not call this. */
   shouldRespectNoFollow: () => Effect.Effect<boolean>;

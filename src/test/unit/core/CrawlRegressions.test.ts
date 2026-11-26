@@ -291,4 +291,16 @@ describe('crawl regressions (docs/bugs.md)', () => {
     expect(results.map((r) => (r._tag === 'ok' ? new URL(r.pageData.url).pathname : r.url)).sort()).toEqual(['/', '/a']);
     expect(ofTag(events, 'RobotsBlocked').map((e) => e.url)).toEqual(['https://bug6.test/secret']);
   });
+
+  it('should return a redirect response as is when followRedirects is false (bug 16)', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (_input, init) =>
+      init?.redirect === 'manual'
+        ? new Response(null, { status: 301, headers: { location: 'https://bug16.test/moved' } })
+        : new Response(page('followed'), { status: 200, headers: { 'content-type': 'text/html' } })
+    );
+    const { results } = await runCrawl('https://bug16.test/', { followRedirects: false });
+    expect(results.map((r) => (r._tag === 'ok' ? r.pageData.statusCode : r.error.kind))).toEqual([301]);
+    const pageFetch = fetchSpy.mock.calls.find(([, init]) => init?.method !== 'HEAD');
+    expect(pageFetch?.[1]?.redirect).toBe('manual');
+  });
 });

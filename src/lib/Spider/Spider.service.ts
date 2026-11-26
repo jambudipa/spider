@@ -1597,7 +1597,13 @@ const makeSpiderService = (config: SpiderConfigService) =>
                   // ignore the deadline can still be interrupted via
                   // stopMode: 'interrupt'.
                   const fetchCore = scraper
-                    .fetchAndParse(task.url, task.depth, userAgent, httpAdapter)
+                    .fetchAndParse(
+                      task.url,
+                      task.depth,
+                      userAgent,
+                      httpAdapter,
+                      configOptions.followRedirects
+                    )
                     .pipe(
                       Effect.tapError(() =>
                         Effect.sync(() =>

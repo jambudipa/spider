@@ -76,7 +76,7 @@ const classifyFetchPromiseRejection = (
  * @public
  */
 export const defaultUndiciAdapter: HttpAdapter = {
-  fetch: ({ url, userAgent, timeoutMs, headers }) =>
+  fetch: ({ url, userAgent, timeoutMs, headers, followRedirects }) =>
     Effect.gen(function* () {
       // Reject obviously invalid timeouts up front so the caller gets a
       // clear error instead of an immediate `kind: 'timeout'` from
@@ -100,6 +100,7 @@ export const defaultUndiciAdapter: HttpAdapter = {
             // strategy via `userAgentStrategy`; the adapter is not an
             // escape hatch for it.
             headers: { ...(headers ?? {}), 'User-Agent': userAgent },
+            redirect: followRedirects === false ? 'manual' : 'follow',
             signal,
           }),
         catch: (cause) => classifyFetchPromiseRejection(url, cause),

@@ -448,7 +448,7 @@ See `src/examples/10-custom-logging.ts` for a complete example.
 | `maxDepth` | `number` | — | Maximum BFS depth from start URL; `0` crawls the start URLs only; unset means unlimited |
 | `maxPages` | `number` | — | Hard page cap per domain, at least `1`; unset means unlimited |
 | `userAgent` | `string` | `'JambudipaSpider/1.0'` | Default user agent string |
-| `followRedirects` | `boolean` | `true` | Stored; the crawl does not read it |
+| `followRedirects` | `boolean` | `true` | When `false`, a 3xx response is the page; its `Location` is not fetched |
 | `respectNoFollow` | `boolean` | `true` | Stored; the crawl does not read it |
 | `enableResumability` | `boolean` | `false` | Enable crawl state persistence |
 | `allowedDomains` | `string[]` | — | Restrict crawling to these domains |

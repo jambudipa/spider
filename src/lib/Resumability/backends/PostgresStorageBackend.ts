@@ -11,11 +11,17 @@ import {
 } from '../types.js';
 
 /**
- * JSON schemas for serialisation/deserialisation
+ * Decodes a state from its parsed JSONB value. `toCodecJson` gives the Date
+ * fields an ISO-string JSON form; JSONB comes back parsed, so reads use the
+ * codec alone, not the string schema.
  */
-const SpiderStateJsonSchema = Schema.fromJsonString(SpiderState);
+const SpiderStateCodec = Schema.toCodecJson(SpiderState);
+/** Decodes a state delta from its parsed JSONB value. */
+const StateDeltaCodec = Schema.toCodecJson(StateDelta);
+/** Serialises a state for the JSONB state data column. */
+const SpiderStateJsonSchema = Schema.fromJsonString(SpiderStateCodec);
 /** Serialises a state delta for the JSONB operation data column. */
-const StateDeltaJsonSchema = Schema.fromJsonString(StateDelta);
+const StateDeltaJsonSchema = Schema.fromJsonString(StateDeltaCodec);
 
 /**
  * Database client interface for dependency injection.
@@ -207,7 +213,7 @@ export class PostgresStorageBackend implements StorageBackend {
 
       const decoded = yield* Effect.try({
         try: () =>
-          Schema.decodeUnknownSync(SpiderState)(result.rows[0].state_data),
+          Schema.decodeUnknownSync(SpiderStateCodec)(result.rows[0].state_data),
         catch: (error) =>
           new PersistenceError({
             message: `Failed to decode state data: ${error}`,
@@ -452,7 +458,7 @@ export class PostgresStorageBackend implements StorageBackend {
           Effect.gen(function* () {
             const decoded = yield* Effect.try({
               try: () =>
-                Schema.decodeUnknownSync(StateDelta)(row.operation_data),
+                Schema.decodeUnknownSync(StateDeltaCodec)(row.operation_data),
               catch: (error) =>
                 new PersistenceError({
                   message: `Failed to decode delta data: ${error}`,
@@ -543,7 +549,7 @@ export class PostgresStorageBackend implements StorageBackend {
 
       const row = result.rows[0];
       const state = yield* Effect.try({
-        try: () => Schema.decodeUnknownSync(SpiderState)(row.state_data),
+        try: () => Schema.decodeUnknownSync(SpiderStateCodec)(row.state_data),
         catch: (error) =>
           new PersistenceError({
             message: `Failed to decode snapshot state: ${error}`,

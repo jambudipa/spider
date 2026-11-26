@@ -26,7 +26,7 @@ The practice site runs on your machine, so every run gives the same result and n
 
 You need:
 
-- Node.js 20 or later, and npm 7 or later.
+- Node.js 22.19 or later (or 24, or 26 and later), and npm 7 or later.
 - Two terminal windows open in the same folder.
 - `curl`, to check the practice site. A web browser also works.
 

@@ -18,7 +18,7 @@ sources: [src/index.ts, package.json]
 | `@jambudipa/spider` | Every export below. ESM only: the `types` condition resolves `dist/index.d.ts`; the `import` and `default` conditions resolve `dist/index.js`. |
 | `@jambudipa/spider/package.json` | The package manifest. |
 
-No other subpath is exported. Node.js `>=20.0.0` is required.
+No other subpath is exported. Node.js `^22.19.0 || ^24.0.0 || >=26.0.0` is required.
 
 | Peer dependency | Version range |
 | --- | --- |

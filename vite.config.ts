@@ -34,7 +34,7 @@ export default defineConfig({
       ]
     },
     sourcemap: true,
-    target: 'node20',
+    target: 'node22',
     minify: false,
     ssr: true
   },

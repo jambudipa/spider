@@ -29,10 +29,9 @@ as done when its `crawl` call returns.
   [getting-started tutorial](../tutorials/getting-started.md).
 - A directory that the process can write to.
 
-> **Caution:** In this version, the built-in `FileStorageBackend` (which
-> `ResumabilityConfigs.file` creates) writes state that it cannot read back: `restore` fails
-> with a `PersistenceError` and `listSessions` returns an empty list. Use a backend that
-> round-trips the state, such as the one in step 1.
+> **Note:** The built-in `FileStorageBackend` (which `ResumabilityConfigs.file` creates) reads
+> back the state it writes, so you can use it instead of step 1. Step 1 shows how to write a
+> backend for a store that Spider does not ship.
 
 ## Steps
 

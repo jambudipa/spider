@@ -34,11 +34,22 @@ const SnapshotData = Schema.Struct({
 /**
  * JSON schemas for serialisation/deserialisation
  */
-const SpiderStateJsonSchema = Schema.fromJsonString(SpiderState, { space: 2 });
+// `toCodecJson` gives the Date fields an ISO-string JSON form; without it a
+// saved state encodes but does not decode again.
+const SpiderStateJsonSchema = Schema.fromJsonString(
+  Schema.toCodecJson(SpiderState),
+  { space: 2 }
+);
 /** Serialises a delta as readable JSON for ordered on-disk replay. */
-const StateDeltaJsonSchema = Schema.fromJsonString(StateDelta, { space: 2 });
+const StateDeltaJsonSchema = Schema.fromJsonString(
+  Schema.toCodecJson(StateDelta),
+  { space: 2 }
+);
 /** Serialises the snapshot envelope, including its replay sequence. */
-const SnapshotDataJsonSchema = Schema.fromJsonString(SnapshotData, { space: 2 });
+const SnapshotDataJsonSchema = Schema.fromJsonString(
+  Schema.toCodecJson(SnapshotData),
+  { space: 2 }
+);
 
 /**
  * File system storage backend for spider state persistence.
@@ -159,9 +170,7 @@ export class FileStorageBackend implements StorageBackend {
   /**
    * Loads a complete state, and returns none when the session has no state file.
    *
-   * A state file that `saveState` wrote currently fails to decode, because the
-   * JSON schema has no codec for the state's Date fields; the call then fails
-   * with `PersistenceError`.
+   * A file that does not decode fails with `PersistenceError`.
    */
   loadState = (
     key: SpiderStateKey
@@ -515,9 +524,6 @@ export class FileStorageBackend implements StorageBackend {
 
   /**
    * Returns only directories whose state document decodes.
-   *
-   * Saved state currently fails to decode (no JSON codec for its Date fields),
-   * so this always returns `[]`.
    */
   listSessions = (): Effect.Effect<SpiderStateKey[], PersistenceError> => {
     const self = this;

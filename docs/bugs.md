@@ -20,7 +20,6 @@ semantics.
 | --- | --- | --- | --- | --- |
 | 1 | High | `src/lib/Spider/Spider.service.ts:2485–2660` (`resume`) | Ignores its `stateKey` and `persistence` arguments, reads the in-memory `SpiderSchedulerService` state instead, and looks for a `pendingUrls` field that `SpiderState` does not have (it has `pendingRequests`). Always returns `urlsProcessed: 0`. | `spider.resume` never crawls anything. |
 | 2 | High | `src/lib/Spider/Spider.service.ts` (`crawl`); `src/lib/Config/SpiderConfig.service.ts` (`enableResumability`) | `crawl` never writes resumability state. `enableResumability` only gates `resume`. | Turning resumability on saves nothing; the application must save snapshots itself. |
-| 3 | High | `src/lib/Resumability/backends/FileStorageBackend.ts:166` (`loadState`), `:522` (`listSessions`) | Saved state does not decode: the `Date` fields have no JSON codec, so `loadState` fails with `PersistenceError` and `listSessions` always returns `[]`. | `FileStorageBackend` cannot read back what it wrote. |
 
 ### Crawl behaviour
 
@@ -54,6 +53,7 @@ semantics.
 
 | Location | Defect | Commit |
 | --- | --- | --- |
+| `src/lib/Resumability/backends/FileStorageBackend.ts:166` (`loadState`), `:522` (`listSessions`) | #3: Saved state did not decode: the JSON schemas had no codec for the `Date` fields, so `loadState` failed and `listSessions` returned `[]`. The schemas now use `Schema.toCodecJson`. Regression tests added. | `main` |
 | `src/lib/Config/SpiderConfig.service.ts:1522` (`getSkipFileExtensions`) | #20: `getSkipFileExtensions` returned the legacy list or `[]`, not the list the filter applied. It now returns the applied list. Regression test added. | `main` |
 | `src/lib/Config/SpiderConfig.service.ts` | #16: `followRedirects`, `respectNoFollow`, `maxConcurrentRequests` and `maxRequestsPerSecondPerDomain` were stored but never read. The first two now act on the crawl; the last two are removed. Regression tests added. | `main` |
 | `src/lib/Middleware/SpiderMiddleware.ts` (`RateLimitMiddleware.create`) | #19: `RateLimitMiddleware.create` accepted a `maxConcurrentRequests` it never read; the field is removed. Compile-time regression test added. | `main` |

@@ -1,6 +1,16 @@
 {
-  "diataxis": { "commit": "8ff2635e8ccb164cbb47e0003be1e4f503d3cb82", "root": "docs" },
-  "inline": { "commit": null, "recheck": true },
-  "agent": { "commit": "8ff2635e8ccb164cbb47e0003be1e4f503d3cb82" },
-  "llm": { "commit": null, "recheck": true }
+  "diataxis": {
+    "commit": "acc6790eae27a1da28acc72530f9e633608df0e7",
+    "root": "docs"
+  },
+  "inline": {
+    "commit": "acc6790eae27a1da28acc72530f9e633608df0e7"
+  },
+  "agent": {
+    "commit": "acc6790eae27a1da28acc72530f9e633608df0e7"
+  },
+  "llm": {
+    "commit": null,
+    "recheck": true
+  }
 }

@@ -130,6 +130,16 @@ export const resume = Effect.gen(function* () {
 
 A `Schema.Class` that identifies a session. `new SpiderStateKey({...})` validates the fields.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "declare namespace __Signature {"
+  ],
+  "after": [
+    "}"
+  ]
+}
+-->
 ```ts
 class SpiderStateKey {
   readonly id: string;
@@ -154,6 +164,16 @@ const key = new SpiderStateKey({ id: 'docs-crawl', timestamp: new Date(), name: 
 
 A `Schema.Class` for one queued task. The scheduler creates these in `enqueue`.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "declare namespace __Signature {"
+  ],
+  "after": [
+    "}"
+  ]
+}
+-->
 ```ts
 class PriorityRequest {
   readonly request: {
@@ -189,6 +209,17 @@ const request = new PriorityRequest({
 
 A `Schema.Class` that holds a complete session.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { PriorityRequest, SpiderStateKey } from '@jambudipa/spider'",
+    "declare namespace __Signature {"
+  ],
+  "after": [
+    "}"
+  ]
+}
+-->
 ```ts
 class SpiderState {
   readonly key: SpiderStateKey;
@@ -218,6 +249,14 @@ const empty = new SpiderState({ key, pendingRequests: [], visitedFingerprints: [
 
 The storage contract that `configurePersistence` and `restore` accept. `SpiderService.resume` also accepts one as an optional third argument.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { SpiderState, SpiderStateKey } from '@jambudipa/spider'",
+    "import { Effect, Option } from 'effect'"
+  ]
+}
+-->
 ```ts
 interface StatePersistence {
   saveState: (key: SpiderStateKey, state: SpiderState) => Effect.Effect<void, Error>;

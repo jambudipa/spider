@@ -41,6 +41,18 @@ class ScraperService extends Context.Service<ScraperService>()(
 
 ### fetchAndParse
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { ContentTypeError, HttpAdapter, HttpAdapterSelector, NetworkError, PageData, RequestAbortError, ResponseError } from '@jambudipa/spider'",
+    "import { Effect, Schema } from 'effect'",
+    "interface __Signature {"
+  ],
+  "after": [
+    "}"
+  ]
+}
+-->
 ```ts
 fetchAndParse: (
   url: string,

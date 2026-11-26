@@ -57,6 +57,14 @@ The examples below crawl `http://127.0.0.1:4321/`, the local practice site from 
 
 2. Build a sink layer with `Layer.succeed(SpiderEventSink, { emit })`. `emit` returns an `Effect<void>` that cannot fail:
 
+   <!-- snippet-check: context
+   {
+     "before": [
+       "import { SpiderEvent } from '@jambudipa/spider'",
+       "declare const describe: (event: SpiderEvent) => string"
+     ]
+   }
+   -->
    ```typescript
    import { SpiderEventSink } from '@jambudipa/spider';
    import { Effect, Layer } from 'effect';
@@ -68,6 +76,14 @@ The examples below crawl `http://127.0.0.1:4321/`, the local practice site from 
 
 3. Provide your sink to `SpiderService.layer` in place of `SpiderEventSinkNoop`:
 
+   <!-- snippet-check: context
+   {
+     "before": [
+       "import { SpiderEventSink } from '@jambudipa/spider'",
+       "declare const ConsoleEventSink: Layer.Layer<SpiderEventSink>"
+     ]
+   }
+   -->
    ```typescript
    import { makeSpiderConfig, SpiderConfig, SpiderService } from '@jambudipa/spider';
    import { Effect, Layer, Sink } from 'effect';
@@ -127,6 +143,13 @@ Spider writes its diagnostic messages with `Effect.logDebug`, `Effect.logInfo` a
 
 2. Provide it next to the spider layer, at the outermost `Effect.provide`:
 
+   <!-- snippet-check: context
+   {
+     "before": [
+       "declare const loggingLayer: Layer.Layer<never>"
+     ]
+   }
+   -->
    ```typescript
    import { makeSpiderConfig, SpiderConfig, SpiderEventSinkNoop, SpiderService } from '@jambudipa/spider';
    import { Effect, Layer, Sink } from 'effect';
@@ -180,6 +203,13 @@ const loggingLayer = Logger.layer([lineLogger]);
 
 Set the level to `'Debug'` to see every worker step: queue changes, robots checks, fetches and heartbeats. Expect a high volume. With `workerHeartbeatMode: 'per-attempt'` and many workers, the `worker_heartbeat` records alone can reach hundreds per second.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { Layer, Logger, References } from 'effect'"
+  ]
+}
+-->
 ```typescript
 const debugLayer = Layer.mergeAll(
   Logger.layer([Logger.consoleJson]),

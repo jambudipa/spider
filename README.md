@@ -314,6 +314,14 @@ and records what results. Give it a Playwright `Page` and the controls you want
 driven, and it returns the requests they revealed, each naming the control that
 revealed it.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { Effect } from 'effect'",
+    "declare const page: import('playwright').Page"
+  ]
+}
+-->
 ```typescript
 import { InteractionDiscoveryService } from '@jambudipa/spider';
 
@@ -415,6 +423,14 @@ Spider exposes two independent observability surfaces, both overridable by clien
 
 All `Effect.log*` calls inside Spider (`logDebug`, `logInfo`, `logWarning`, `logError`) flow through the standard Effect `Logger` system, with structured fields attached via `Effect.annotateLogs`. Provide a custom `Logger.layer`:
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { SpiderConfig, SpiderEventSinkNoop, SpiderService } from '@jambudipa/spider'",
+    "declare const program: Effect.Effect<void, never, SpiderService>"
+  ]
+}
+-->
 ```typescript
 import { Effect, Layer, Logger, References } from 'effect';
 
@@ -448,6 +464,15 @@ program.pipe(Effect.provide(loggingLayer));
 
 Typed lifecycle and progress signals — `SpiderStart`, `SpiderComplete`, `SpiderError`, `DomainStart`, `DomainComplete`, `PageScraped` — are emitted to a `SpiderEventSink`. The default sink (`SpiderEventSinkNoop`) discards them. Subscribe by providing your own:
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { SpiderConfig, SpiderService } from '@jambudipa/spider'",
+    "declare const analytics: { track: (name: string, properties: unknown) => void }",
+    "declare const program: Effect.Effect<void, never, SpiderService>"
+  ]
+}
+-->
 ```typescript
 import { Effect, Layer } from 'effect';
 import { SpiderEventSink } from '@jambudipa/spider';
@@ -532,6 +557,15 @@ Two changes address this:
 
 Sample config for a very slow adapter with 5 retries (worst case = `5 × 60 s + (1 + 2 + 4 + 8) s = 315 s` ≈ 5.25 min, so 600 s gives ~50% headroom):
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { makeSpiderConfig } from '@jambudipa/spider'",
+    "import { HttpAdapter } from '@jambudipa/spider'",
+    "declare const gotScrapingAdapter: HttpAdapter"
+  ]
+}
+-->
 ```typescript
 makeSpiderConfig({
   httpAdapter: gotScrapingAdapter,            // slow per-attempt fetcher (~60 s timeout)
@@ -568,6 +602,13 @@ Effect.runPromise(
 
 `domainRetry` adds an opt-in second loop layer above `fetchRetry`. When enabled, `Spider.crawl()` runs the start-URL list as a multi-pass loop: pass 0 is the existing behaviour, residual domains matching the `retryOn` predicate are collected, the spider sleeps `backoffMs`, optional `passOverrides` are applied, and the residual set is re-run. Each pass emits its own `DomainCompleteEvent` (now carrying an additive `cycle` field) and a `DomainRetryScheduledEvent` fires between passes so consumers see the lifecycle.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { makeSpiderConfig } from '@jambudipa/spider'"
+  ]
+}
+-->
 ```typescript
 makeSpiderConfig({
   fetchRetry: {
@@ -601,6 +642,14 @@ makeSpiderConfig({
 
 **Observability.** Consume both events by switching on `event._tag`:
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { SpiderEventSink } from '@jambudipa/spider'",
+    "import { Effect, Layer } from 'effect'"
+  ]
+}
+-->
 ```typescript
 const sink = Layer.succeed(SpiderEventSink, {
   emit: (event) =>
@@ -623,6 +672,13 @@ By default, when a stop condition fires (`maxPages` reached, queue empty) the sp
 
 `stopMode: 'interrupt'` changes this: when a stop condition fires, in-flight fetches are cancelled immediately and workers exit within `gracePeriodMs` (default 5 seconds).
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { makeSpiderConfig } from '@jambudipa/spider'"
+  ]
+}
+-->
 ```typescript
 makeSpiderConfig({
   maxPages: 50,
@@ -712,6 +768,14 @@ When `httpAdapter` is undefined, behaviour matches v0.10 exactly (the built-in `
 
 An `HttpAdapter` is an object with a single `fetch` method returning an `Effect`:
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { HttpAdapterError, HttpAdapterRequest, HttpAdapterResponse } from '@jambudipa/spider'",
+    "import { Effect } from 'effect'"
+  ]
+}
+-->
 ```typescript
 interface HttpAdapter {
   readonly fetch: (request: HttpAdapterRequest) =>

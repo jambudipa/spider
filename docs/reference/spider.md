@@ -99,6 +99,18 @@ Effect.runPromise(program.pipe(Effect.provide(SpiderLive)))
 
 Crawls from the given start URLs and feeds every `CrawlResult` into `sink`.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { CrawlResult, SpiderLinkExtractionOptions, StartUrlEntry } from '@jambudipa/spider'",
+    "import { Effect, Sink } from 'effect'",
+    "interface __Signature {"
+  ],
+  "after": [
+    "}"
+  ]
+}
+-->
 ```ts
 crawl: <A, E, R>(
   startingUrls: string | StartUrlEntry | ReadonlyArray<string | StartUrlEntry>,
@@ -144,6 +156,17 @@ and `string`.
 
 **Requirements:** none beyond the service itself.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { SpiderService } from '@jambudipa/spider'",
+    "import { Effect } from 'effect'",
+    "import { CrawlResult } from '@jambudipa/spider'",
+    "import { Sink } from 'effect'",
+    "declare const logSink: Sink.Sink<void, CrawlResult>"
+  ]
+}
+-->
 ```ts
 const multi = Effect.gen(function* () {
   const spider = yield* SpiderService
@@ -161,6 +184,18 @@ const multi = Effect.gen(function* () {
 
 Restarts a saved session and crawls its pending URLs.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { ConfigError, CrawlResult, ParseError, SpiderSchedulerService, SpiderStateKey, StateError, StatePersistence } from '@jambudipa/spider'",
+    "import { Effect, Sink } from 'effect'",
+    "interface __Signature {"
+  ],
+  "after": [
+    "}"
+  ]
+}
+-->
 ```ts
 resume: <A, E, R>(
   stateKey: SpiderStateKey,
@@ -197,6 +232,15 @@ sessionId, urlsProcessed: 0 }`.
 
 **Requirements:** `SpiderSchedulerService`.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { CrawlResult } from '@jambudipa/spider'",
+    "import { Sink } from 'effect'",
+    "declare const logSink: Sink.Sink<void, CrawlResult>"
+  ]
+}
+-->
 ```ts
 import {
   makeSpiderConfig,
@@ -241,6 +285,18 @@ See [How to build resumable operations](../how-to/resumable-operations.md) and t
 The service shape also exposes `crawlSingle`, the per-domain step that `crawl` calls for
 each resolved start URL. Its signature takes the internal result queue and pass state:
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { CrawlResult, DomainCompleteEvent, SpiderConfigService, SpiderLinkExtractionOptions } from '@jambudipa/spider'",
+    "import { Cause, Effect, HashMap, MutableRef, Option, Queue } from 'effect'",
+    "interface __Signature {"
+  ],
+  "after": [
+    "}"
+  ]
+}
+-->
 ```ts
 crawlSingle: (
   urlString: string,
@@ -274,6 +330,17 @@ fiber and the domain-retry loop that `crawlSingle` does not.
 
 The value that `crawl` sends to the sink for each page attempt.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { CrawlResultError, CrawlResultOk } from '@jambudipa/spider'",
+    "declare namespace __Signature {"
+  ],
+  "after": [
+    "}"
+  ]
+}
+-->
 ```ts
 type CrawlResult = CrawlResultOk | CrawlResultError
 
@@ -352,6 +419,13 @@ const describeError = (result: CrawlResultError): string =>
 
 The failure details on `CrawlResultError.error`.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { PageFetchErrorKind } from '@jambudipa/spider'"
+  ]
+}
+-->
 ```ts
 interface PageFetchError {
   readonly kind: PageFetchErrorKind
@@ -457,6 +531,14 @@ const entries: ReadonlyArray<string | StartUrlEntry> = [
 
 The optional third argument of `crawl`.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { DataExtractionConfig, LinkExtractorConfig } from '@jambudipa/spider'",
+    "import { Deferred } from 'effect'"
+  ]
+}
+-->
 ```ts
 interface SpiderLinkExtractionOptions {
   readonly linkExtractorConfig?: LinkExtractorConfig
@@ -475,6 +557,14 @@ interface SpiderLinkExtractionOptions {
 | `extractData` | [`DataExtractionConfig`](#dataextractionconfig) | No | — | Applied to the start URL of each domain (depth `0`). Links found later do not carry it. The result goes into `pageData.extractedData`. |
 | `externalStopSignal` | `Deferred.Deferred<void>` | No | — | Resolve it to stop the crawl early. It has an effect only when the configuration sets `stopMode` to `'interrupt'`. The spider then emits `SpiderStoppedEvent` with `reason: 'external_abort'`. |
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { Sink } from 'effect'",
+    "declare const logSink: Sink.Sink<void, CrawlResult>"
+  ]
+}
+-->
 ```ts
 import { CrawlResult, SpiderService, type SpiderLinkExtractionOptions } from '@jambudipa/spider'
 import { Deferred, Effect, Fiber } from 'effect'
@@ -506,6 +596,13 @@ See [How to stop a crawl early](../how-to/stop-a-crawl-early.md).
 
 A map from output field name to extraction rule.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { DataExtractionFieldConfig } from '@jambudipa/spider'"
+  ]
+}
+-->
 ```ts
 type DataExtractionConfig = Record<string, DataExtractionFieldConfig>
 ```
@@ -544,6 +641,13 @@ See [How to extract data](../how-to/data-extraction.md).
 
 One rule in a `DataExtractionConfig`: a CSS selector string, or a detailed rule.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { FieldExtractionConfig } from '@jambudipa/spider'"
+  ]
+}
+-->
 ```ts
 type DataExtractionFieldConfig = string | FieldExtractionConfig
 ```
@@ -558,6 +662,13 @@ const headingField: DataExtractionFieldConfig = 'h1'
 
 The detailed form of one extraction rule.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { NestedFieldConfig } from '@jambudipa/spider'"
+  ]
+}
+-->
 ```ts
 interface FieldExtractionConfig {
   readonly selector: string
@@ -615,6 +726,13 @@ const linkField: NestedFieldConfig = { selector: 'a', attribute: 'href' }
 One URL in a domain's queue. The spider creates tasks; the type is exported for
 callers that model the same shape.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { DataExtractionConfig } from '@jambudipa/spider'"
+  ]
+}
+-->
 ```ts
 interface CrawlTask {
   url: string

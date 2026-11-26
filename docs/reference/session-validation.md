@@ -58,6 +58,13 @@ never seen.
 
 ## SessionValidationRequest
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { SignedInMarker } from '@jambudipa/spider'"
+  ]
+}
+-->
 ```ts
 interface SessionValidationRequest {
   readonly url: string;
@@ -116,6 +123,13 @@ The rules are checked in table order within each rule. The redirect rule compare
 
 ## SessionValidationResult
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { ContextEvidence, SessionValidationReason } from '@jambudipa/spider'"
+  ]
+}
+-->
 ```ts
 interface SessionValidationResult {
   readonly valid: boolean;
@@ -134,6 +148,15 @@ interface SessionValidationResult {
 
 ## SessionValidationServiceInterface
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { SessionValidationRequest, SessionValidationResult, ValidationRouteUnreachableError } from '@jambudipa/spider'",
+    "import { Effect } from 'effect'",
+    "import type { Page } from 'playwright'"
+  ]
+}
+-->
 ```ts
 interface SessionValidationServiceInterface {
   validate: (
@@ -204,6 +227,18 @@ const checkSession = (sessionPage: Page, anonymousPage: Page) =>
 
 The default layer. It is the same value as `SessionValidationService.layer`.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { SessionValidationService } from '@jambudipa/spider'",
+    "import { Layer } from 'effect'",
+    "declare namespace __Signature {"
+  ],
+  "after": [
+    "}"
+  ]
+}
+-->
 ```ts
 const SessionValidationServiceLayer: Layer.Layer<SessionValidationService>
 ```
@@ -213,6 +248,17 @@ const SessionValidationServiceLayer: Layer.Layer<SessionValidationService>
 One of the two pages could not reach the validation route. The error reports a failed
 measurement, not a verdict about the session.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { Data } from 'effect'",
+    "declare namespace __Signature {"
+  ],
+  "after": [
+    "}"
+  ]
+}
+-->
 ```ts
 class ValidationRouteUnreachableError extends Data.TaggedError(
   'ValidationRouteUnreachableError'

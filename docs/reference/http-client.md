@@ -85,6 +85,14 @@ const HttpClientLayer = TokenExtractorLive.pipe(
 The Effect service tag for the cookie jar. Its identifier is `'CookieManager'` and its shape is
 `CookieManagerService`.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { CookieManagerService } from '@jambudipa/spider'",
+    "import { Context } from 'effect'"
+  ]
+}
+-->
 ```ts
 class CookieManager extends Context.Service<CookieManager, CookieManagerService>()('CookieManager') {}
 ```
@@ -143,6 +151,18 @@ const program = Effect.gen(function* () {
 
 Builds one `CookieManagerService` with an empty jar.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { CookieManagerService } from '@jambudipa/spider'",
+    "import { Effect } from 'effect'",
+    "declare namespace __Signature {"
+  ],
+  "after": [
+    "}"
+  ]
+}
+-->
 ```ts
 const makeCookieManager: () => Effect.Effect<CookieManagerService>;
 ```
@@ -157,6 +177,18 @@ See the example under [`CookieManagerService`](#cookiemanagerservice).
 
 A layer that supplies `CookieManager` from `makeCookieManager()`.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { CookieManager } from '@jambudipa/spider'",
+    "import { Layer } from 'effect'",
+    "declare namespace __Signature {"
+  ],
+  "after": [
+    "}"
+  ]
+}
+-->
 ```ts
 const CookieManagerLive: Layer.Layer<CookieManager>;
 ```
@@ -177,6 +209,14 @@ const SessionLayer = SessionStoreLive.pipe(Layer.provideMerge(CookieManagerLive)
 The Effect service tag for the HTTP client. Its identifier is `'EnhancedHttpClient'` and its
 shape is `EnhancedHttpClientService`.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { EnhancedHttpClientService } from '@jambudipa/spider'",
+    "import { Context } from 'effect'"
+  ]
+}
+-->
 ```ts
 class EnhancedHttpClient extends Context.Service<EnhancedHttpClient, EnhancedHttpClientService>()('EnhancedHttpClient') {}
 ```
@@ -320,6 +360,18 @@ interface HttpResponse {
 
 An `Effect` that builds an `EnhancedHttpClientService` over the `CookieManager` in context.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { CookieManager, EnhancedHttpClientService } from '@jambudipa/spider'",
+    "import { Effect } from 'effect'",
+    "declare namespace __Signature {"
+  ],
+  "after": [
+    "}"
+  ]
+}
+-->
 ```ts
 const makeEnhancedHttpClient: Effect.Effect<EnhancedHttpClientService, never, CookieManager>;
 ```
@@ -340,6 +392,18 @@ const program = Effect.gen(function* () {
 
 A layer that supplies `EnhancedHttpClient` from `makeEnhancedHttpClient`.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { CookieManager, EnhancedHttpClient } from '@jambudipa/spider'",
+    "import { Layer } from 'effect'",
+    "declare namespace __Signature {"
+  ],
+  "after": [
+    "}"
+  ]
+}
+-->
 ```ts
 const EnhancedHttpClientLive: Layer.Layer<EnhancedHttpClient, never, CookieManager>;
 ```
@@ -352,6 +416,14 @@ const EnhancedHttpClientLive: Layer.Layer<EnhancedHttpClient, never, CookieManag
 The Effect service tag for the session store. Its identifier is `'SessionStore'` and its shape
 is `SessionStoreService`.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { SessionStoreService } from '@jambudipa/spider'",
+    "import { Context } from 'effect'"
+  ]
+}
+-->
 ```ts
 class SessionStore extends Context.Service<SessionStore, SessionStoreService>()('SessionStore') {}
 ```
@@ -376,6 +448,14 @@ const program = Effect.gen(function* () {
 The operations of the session store. One instance holds a map of sessions in memory and
 tracks one current session. Sessions do not persist beyond the instance unless you export them.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { Session, SessionError } from '@jambudipa/spider'",
+    "import { Effect, Option } from 'effect'"
+  ]
+}
+-->
 ```ts
 interface SessionStoreService {
   createSession: (id?: string) => Effect.Effect<Session>;
@@ -406,6 +486,14 @@ interface SessionStoreService {
 
 One stored session.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { TokenType } from '@jambudipa/spider'",
+    "import { DateTime, HashMap, Option } from 'effect'"
+  ]
+}
+-->
 ```ts
 interface Session {
   id: string;
@@ -462,6 +550,18 @@ const credentials: Credentials = {
 An `Effect` that builds a `SessionStoreService` over the `CookieManager` in context, with an
 empty session map.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { CookieManager, SessionStoreService } from '@jambudipa/spider'",
+    "import { Effect } from 'effect'",
+    "declare namespace __Signature {"
+  ],
+  "after": [
+    "}"
+  ]
+}
+-->
 ```ts
 const makeSessionStore: Effect.Effect<SessionStoreService, never, CookieManager>;
 ```
@@ -472,6 +572,18 @@ const makeSessionStore: Effect.Effect<SessionStoreService, never, CookieManager>
 
 A layer that supplies `SessionStore` from `makeSessionStore`.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { CookieManager, SessionStore } from '@jambudipa/spider'",
+    "import { Layer } from 'effect'",
+    "declare namespace __Signature {"
+  ],
+  "after": [
+    "}"
+  ]
+}
+-->
 ```ts
 const SessionStoreLive: Layer.Layer<SessionStore, never, CookieManager>;
 ```
@@ -484,6 +596,14 @@ example under [`SessionStore`](#sessionstore).
 The Effect service tag for the token extractor. Its identifier is `'TokenExtractor'` and its
 shape is `TokenExtractorService`.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { TokenExtractorService } from '@jambudipa/spider'",
+    "import { Context } from 'effect'"
+  ]
+}
+-->
 ```ts
 class TokenExtractor extends Context.Service<TokenExtractor, TokenExtractorService>()('TokenExtractor') {}
 ```
@@ -587,6 +707,13 @@ const program = Effect.gen(function* () {
 
 One token found in a response.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { TokenType } from '@jambudipa/spider'"
+  ]
+}
+-->
 ```ts
 interface TokenInfo {
   type: TokenType;
@@ -610,6 +737,18 @@ interface TokenInfo {
 An `Effect` that builds a `TokenExtractorService` over the `StateManager` and
 `EnhancedHttpClient` in context.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { EnhancedHttpClient, StateManager, TokenExtractorService } from '@jambudipa/spider'",
+    "import { Effect } from 'effect'",
+    "declare namespace __Signature {"
+  ],
+  "after": [
+    "}"
+  ]
+}
+-->
 ```ts
 const makeTokenExtractor: Effect.Effect<TokenExtractorService, never, StateManager | EnhancedHttpClient>;
 ```
@@ -620,6 +759,18 @@ const makeTokenExtractor: Effect.Effect<TokenExtractorService, never, StateManag
 
 A layer that supplies `TokenExtractor` from `makeTokenExtractor`.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { EnhancedHttpClient, StateManager, TokenExtractor } from '@jambudipa/spider'",
+    "import { Layer } from 'effect'",
+    "declare namespace __Signature {"
+  ],
+  "after": [
+    "}"
+  ]
+}
+-->
 ```ts
 const TokenExtractorLive: Layer.Layer<TokenExtractor, never, StateManager | EnhancedHttpClient>;
 ```

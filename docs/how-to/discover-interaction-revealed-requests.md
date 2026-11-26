@@ -105,6 +105,18 @@ The sweep keeps every request except the page's own document by default. Pass `i
 narrow it. The predicate receives a `RevealedRequest` with `url`, `method`, `resourceType`,
 and `revealedBy`, so you can filter on any of them:
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import type { InteractionSweepOptions } from '@jambudipa/spider'",
+    "const options: InteractionSweepOptions = {"
+  ],
+  "after": [
+    "}",
+    "void options"
+  ]
+}
+-->
 ```typescript
 include: (r) => r.resourceType === 'media' || r.url.includes('/api/documents'),
 ```

@@ -160,6 +160,13 @@ in addition to `requestDelayMs`. `maxRobotsCrawlDelayMs` caps that sleep; its de
 2000 ms. When the cap applies, the spider logs `capping robots.txt delay` at info level.
 Raise the cap to honour longer delays:
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { makeSpiderConfig } from '@jambudipa/spider'"
+  ]
+}
+-->
 ```typescript
 const politeConfig = makeSpiderConfig({
   requestDelayMs: 500,

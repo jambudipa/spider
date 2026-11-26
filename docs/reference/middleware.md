@@ -38,6 +38,14 @@ All items come from the package entry point.
 
 One stage in the pipeline. Every hook is optional. A missing hook passes its input through unchanged.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { MiddlewareError, SpiderRequest, SpiderResponse } from '@jambudipa/spider'",
+    "import { Effect, Option } from 'effect'"
+  ]
+}
+-->
 ```ts
 interface SpiderMiddleware {
   processRequest?: (
@@ -81,6 +89,18 @@ export const headerMiddleware: SpiderMiddleware = {
 
 The request value that flows forward through the pipeline. It extends `Data.Class`, so it is immutable and has structural equality. Each `with…` method returns a new instance.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { CrawlTask } from '@jambudipa/spider'",
+    "import { Option } from 'effect'",
+    "declare namespace __Signature {"
+  ],
+  "after": [
+    "}"
+  ]
+}
+-->
 ```ts
 class SpiderRequest {
   readonly task: CrawlTask;
@@ -124,6 +144,18 @@ export const readHeaders = (request: SpiderRequest) =>
 
 The response value that flows backward through the pipeline. It extends `Data.Class`, so it is immutable and has structural equality.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { PageData } from '@jambudipa/spider'",
+    "import { Option } from 'effect'",
+    "declare namespace __Signature {"
+  ],
+  "after": [
+    "}"
+  ]
+}
+-->
 ```ts
 class SpiderResponse {
   readonly pageData: PageData;
@@ -227,6 +259,17 @@ export const prepare = (request: SpiderRequest) =>
 
 An Effect service whose `create` method builds a request-only middleware. Service key: `@jambudipa.io/RateLimitMiddleware`. All middleware that one service instance creates share the same per-domain counters.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import type { SpiderMiddleware } from '@jambudipa/spider'",
+    "interface __Signature {"
+  ],
+  "after": [
+    "}"
+  ]
+}
+-->
 ```ts
 create(config: {
   maxConcurrentRequests: number;
@@ -263,6 +306,17 @@ const rateLimit = Effect.gen(function* () {
 
 An Effect service whose `create` method builds middleware that writes records through the Effect `Logger`. Service key: `@jambudipa.io/LoggingMiddleware`. See [How to observe crawl events and logs](../how-to/observe-crawl-events-and-logs.md) to route those records.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import type { SpiderMiddleware } from '@jambudipa/spider'",
+    "interface __Signature {"
+  ],
+  "after": [
+    "}"
+  ]
+}
+-->
 ```ts
 create(config?: {
   logRequests?: boolean;
@@ -297,6 +351,17 @@ const logging = Effect.gen(function* () {
 
 An Effect service whose `create` method builds middleware that sets one header. Service key: `@jambudipa.io/UserAgentMiddleware`.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import type { SpiderMiddleware } from '@jambudipa/spider'",
+    "interface __Signature {"
+  ],
+  "after": [
+    "}"
+  ]
+}
+-->
 ```ts
 create(userAgent: string): SpiderMiddleware;
 ```
@@ -323,6 +388,18 @@ const userAgent = Effect.gen(function* () {
 
 An Effect service whose `create` method builds a counting middleware and a reader for its counters. Service key: `@jambudipa.io/StatsMiddleware`. Each `create` call has its own counters. The runtime clock starts when the layer builds, not when `create` runs.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import type { SpiderMiddleware } from '@jambudipa/spider'",
+    "import { Effect } from 'effect'",
+    "interface __Signature {"
+  ],
+  "after": [
+    "}"
+  ]
+}
+-->
 ```ts
 create(): {
   middleware: SpiderMiddleware;

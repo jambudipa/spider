@@ -64,6 +64,13 @@ interface InteractionControl {
 
 ## InteractionSweepOptions
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { RevealedRequest } from '@jambudipa/spider'"
+  ]
+}
+-->
 ```ts
 interface InteractionSweepOptions {
   readonly include?: (request: RevealedRequest) => boolean;
@@ -125,6 +132,13 @@ interface SkippedControl {
 
 The result of a successful sweep.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { RevealedRequest, SkippedControl } from '@jambudipa/spider'"
+  ]
+}
+-->
 ```ts
 interface InteractionSweepResult {
   readonly requests: readonly RevealedRequest[];
@@ -141,6 +155,15 @@ interface InteractionSweepResult {
 
 ## InteractionDiscoveryServiceInterface
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { InteractionControl, InteractionSweepError, InteractionSweepOptions, InteractionSweepResult } from '@jambudipa/spider'",
+    "import { Effect } from 'effect'",
+    "import type { Page } from 'playwright'"
+  ]
+}
+-->
 ```ts
 interface InteractionDiscoveryServiceInterface {
   sweep: (
@@ -217,6 +240,18 @@ const discover = (page: Page) =>
 
 The default layer. It is the same value as `InteractionDiscoveryService.layer`.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { InteractionDiscoveryService } from '@jambudipa/spider'",
+    "import { Layer } from 'effect'",
+    "declare namespace __Signature {"
+  ],
+  "after": [
+    "}"
+  ]
+}
+-->
 ```ts
 const InteractionDiscoveryServiceLayer: Layer.Layer<InteractionDiscoveryService>
 ```
@@ -226,6 +261,13 @@ const InteractionDiscoveryServiceLayer: Layer.Layer<InteractionDiscoveryService>
 The union of every failure of `sweep`. Each member is a tagged error, so
 `Effect.catchTag` can select one by its `_tag`.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { NoControlsDrivenError, NoOracleDeclaredError, NothingRevealedError, SweepNavigatedAwayError, SweepNavigationFailedError } from '@jambudipa/spider'"
+  ]
+}
+-->
 ```ts
 type InteractionSweepError =
   | NoOracleDeclaredError
@@ -264,6 +306,17 @@ const sweepOrEmpty = (page: Page, controls: readonly InteractionControl[]) =>
 
 No controls were declared, so the sweep attempted nothing.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { Data } from 'effect'",
+    "declare namespace __Signature {"
+  ],
+  "after": [
+    "}"
+  ]
+}
+-->
 ```ts
 class NoOracleDeclaredError extends Data.TaggedError('NoOracleDeclaredError')<{
   readonly message: string;
@@ -281,6 +334,18 @@ class NoOracleDeclaredError extends Data.TaggedError('NoOracleDeclaredError')<{
 
 Controls were declared, and every click failed.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { SkippedControl } from '@jambudipa/spider'",
+    "import { Data } from 'effect'",
+    "declare namespace __Signature {"
+  ],
+  "after": [
+    "}"
+  ]
+}
+-->
 ```ts
 class NoControlsDrivenError extends Data.TaggedError('NoControlsDrivenError')<{
   readonly message: string;
@@ -300,6 +365,17 @@ class NoControlsDrivenError extends Data.TaggedError('NoControlsDrivenError')<{
 
 At least one control was driven, and the sweep kept no request.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { Data } from 'effect'",
+    "declare namespace __Signature {"
+  ],
+  "after": [
+    "}"
+  ]
+}
+-->
 ```ts
 class NothingRevealedError extends Data.TaggedError('NothingRevealedError')<{
   readonly message: string;
@@ -321,6 +397,17 @@ class NothingRevealedError extends Data.TaggedError('NothingRevealedError')<{
 
 A control changed the URL of the page under measurement. The sweep stops at that control.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { Data } from 'effect'",
+    "declare namespace __Signature {"
+  ],
+  "after": [
+    "}"
+  ]
+}
+-->
 ```ts
 class SweepNavigatedAwayError extends Data.TaggedError('SweepNavigatedAwayError')<{
   readonly message: string;
@@ -344,6 +431,17 @@ class SweepNavigatedAwayError extends Data.TaggedError('SweepNavigatedAwayError'
 
 The navigation to `navigateTo` failed, so no page was measured.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { Data } from 'effect'",
+    "declare namespace __Signature {"
+  ],
+  "after": [
+    "}"
+  ]
+}
+-->
 ```ts
 class SweepNavigationFailedError extends Data.TaggedError('SweepNavigationFailedError')<{
   readonly message: string;

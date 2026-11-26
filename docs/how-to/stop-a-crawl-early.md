@@ -88,6 +88,15 @@ delay the abort.
 
 Provide an event sink that handles the stop events:
 
+<!-- snippet-check: context
+{
+  "before": [
+    "declare const program: Effect.Effect<void, never, SpiderService>",
+    "import { makeSpiderConfig } from '@jambudipa/spider'",
+    "declare const config: ReturnType<typeof makeSpiderConfig>"
+  ]
+}
+-->
 ```typescript
 import { SpiderConfig, SpiderEventSink, SpiderService } from '@jambudipa/spider';
 import { Effect, Layer } from 'effect';

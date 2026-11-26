@@ -38,6 +38,13 @@ sources: [src/lib/UrlDeduplicator/UrlDeduplicator.service.ts, src/lib/utils/url-
 
 The interface of a concurrency-safe set of seen URLs.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { Effect } from 'effect'"
+  ]
+}
+-->
 ```ts
 interface IUrlDeduplicator {
   tryAdd(_url: string): Effect.Effect<boolean>
@@ -185,6 +192,13 @@ const strict: DeduplicationStrategy = {
 
 The strategy that the functions use when you pass none.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { DeduplicationStrategy } from '@jambudipa/spider'"
+  ]
+}
+-->
 ```ts
 const DEFAULT_DEDUPLICATION_STRATEGY: DeduplicationStrategy = {
   wwwHandling: 'ignore',
@@ -264,6 +278,18 @@ const program = Effect.gen(function* () {
 
 Parses a string with the `URL` constructor.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { ValidationError } from '@jambudipa/spider'",
+    "import { Effect } from 'effect'",
+    "declare namespace __Signature {"
+  ],
+  "after": [
+    "}"
+  ]
+}
+-->
 ```ts
 const parseUrl: (url: string) => Effect.Effect<URL, ValidationError>
 ```
@@ -288,6 +314,18 @@ const host = parseUrl('https://example.com/path').pipe(Effect.map((u) => u.hostn
 
 Applies a strategy to one URL.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { DeduplicationStrategy, NormalizedUrl, ValidationError } from '@jambudipa/spider'",
+    "import { Effect } from 'effect'",
+    "declare namespace __Signature {"
+  ],
+  "after": [
+    "}"
+  ]
+}
+-->
 ```ts
 const normalizeUrl: (
   url: string,
@@ -311,6 +349,18 @@ With the default strategy, `'http://www.Example.com/docs/#intro'` becomes
 
 Reduces a list of URLs to one item for each key.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { DeduplicationStrategy, UrlWithMetadata } from '@jambudipa/spider'",
+    "import { Effect } from 'effect'",
+    "declare namespace __Signature {"
+  ],
+  "after": [
+    "}"
+  ]
+}
+-->
 ```ts
 const deduplicateUrls: (
   urls: UrlWithMetadata[],
@@ -369,6 +419,18 @@ const program = Effect.gen(function* () {
 
 Builds a stateful seen-URL set that compares URLs by `normalizeUrl(url, strategy).normalized`.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { DeduplicationStrategy, ValidationError } from '@jambudipa/spider'",
+    "import { Effect } from 'effect'",
+    "declare namespace __Signature {"
+  ],
+  "after": [
+    "}"
+  ]
+}
+-->
 ```ts
 const createUrlDeduplicator: (strategy?: DeduplicationStrategy) => Effect.Effect<{
   hasSeenUrl: (url: string) => Effect.Effect<boolean, ValidationError>

@@ -47,6 +47,17 @@ sources: [src/lib/Config/SpiderConfig.service.ts, src/lib/Spider/Spider.defaults
 Builds a complete configuration from caller overrides and the spider defaults, validates
 it, and returns a `SpiderConfigService`.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { SpiderConfigOptions, SpiderConfigService } from '@jambudipa/spider'",
+    "declare namespace __Signature {"
+  ],
+  "after": [
+    "}"
+  ]
+}
+-->
 ```ts
 const makeSpiderConfig: (
   options?: Partial<SpiderConfigOptions>
@@ -396,6 +407,13 @@ interface DomainEquivalenceConfig {
 
 The value used when `domainEquivalence` is unset.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { DomainEquivalenceConfig } from '@jambudipa/spider'"
+  ]
+}
+-->
 ```ts
 const defaultDomainEquivalence: DomainEquivalenceConfig = {
   wwwHandling: 'ignore',
@@ -418,6 +436,13 @@ The retry policy for one page fetch. It is the inner retry layer; see
 [`DomainRetryConfig`](#domainretryconfig) for the outer one, and
 [retry layers](../explanation/retry-layers.md) for how they combine.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { RetryableErrorKind } from '@jambudipa/spider'"
+  ]
+}
+-->
 ```ts
 interface FetchRetryConfig {
   readonly maxAttempts: number
@@ -451,6 +476,13 @@ const config = makeSpiderConfig({
 
 The value used when `fetchRetry` is unset.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { FetchRetryConfig } from '@jambudipa/spider'"
+  ]
+}
+-->
 ```ts
 const defaultFetchRetry: FetchRetryConfig = {
   maxAttempts: 3,
@@ -488,6 +520,18 @@ See [errors](./errors.md) for the `PageFetchError` that carries a kind.
 
 Builds the Effect `Schedule` that the page-fetch pipeline uses for a `FetchRetryConfig`.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { FetchRetryConfig } from '@jambudipa/spider'",
+    "import { Duration, Effect, Schedule } from 'effect'",
+    "declare namespace __Signature {"
+  ],
+  "after": [
+    "}"
+  ]
+}
+-->
 ```ts
 const buildFetchRetrySchedule: (
   cfg: FetchRetryConfig,
@@ -523,6 +567,13 @@ The outer retry layer. When `enabled` is `true`, `SpiderService.crawl` runs its 
 passes. After each pass, the domains whose `DomainCompleteEvent` matches `retryOn` run again
 after `backoffMs`, up to `maxPasses` passes in total.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { DomainRetryPassOverrides, DomainRetryPredicate } from '@jambudipa/spider'"
+  ]
+}
+-->
 ```ts
 interface DomainRetryConfig {
   readonly enabled: boolean
@@ -581,6 +632,13 @@ See [how to retry failed domains](../how-to/retry-failed-domains.md).
 
 Selects the domains that a retry pass repeats. Both conditions must hold.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { DomainCompleteReason } from '@jambudipa/spider'"
+  ]
+}
+-->
 ```ts
 interface DomainRetryPredicate {
   readonly reasons: ReadonlyArray<DomainCompleteReason>
@@ -598,6 +656,13 @@ interface DomainRetryPredicate {
 Settings that replace the base options on retry passes (cycle 1 and later). An omitted field
 keeps the base value.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { FetchRetryConfig } from '@jambudipa/spider'"
+  ]
+}
+-->
 ```ts
 interface DomainRetryPassOverrides {
   readonly concurrency?: number | 'unbounded' | 'inherit'
@@ -631,6 +696,13 @@ See [events](./events.md#domaincompleteevent) for the meaning of each value.
 
 The value used when `domainRetry` is unset. It is disabled.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { DomainRetryConfig } from '@jambudipa/spider'"
+  ]
+}
+-->
 ```ts
 const defaultDomainRetry: DomainRetryConfig = {
   enabled: false,
@@ -669,6 +741,13 @@ interface CrossDomainRedirectConfig {
 
 The value used when `crossDomainRedirects` is unset.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { CrossDomainRedirectConfig } from '@jambudipa/spider'"
+  ]
+}
+-->
 ```ts
 const defaultCrossDomainRedirects: CrossDomainRedirectConfig = {
   enabled: false,
@@ -726,6 +805,18 @@ const config = makeSpiderConfig({
 
 Returns the user agent that a strategy gives for one domain. It is synchronous.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { UserAgentStrategy } from '@jambudipa/spider'",
+    "import { HashMap, MutableRef } from 'effect'",
+    "declare namespace __Signature {"
+  ],
+  "after": [
+    "}"
+  ]
+}
+-->
 ```ts
 const resolveUserAgent: (
   strategy: UserAgentStrategy,

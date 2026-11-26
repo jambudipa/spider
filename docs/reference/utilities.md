@@ -31,6 +31,17 @@ sources: [src/lib/utils/effect-migration.ts]
 
 Parses a JSON string with Effect `Schema` and maps a parse failure through `onError`.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { Effect } from 'effect'",
+    "declare namespace __Signature {"
+  ],
+  "after": [
+    "}"
+  ]
+}
+-->
 ```ts
 const safeJsonParse: <E>(
   data: string,
@@ -59,6 +70,17 @@ const parsed = safeJsonParse('{"pages":3}', (error) => ({ _tag: 'BadJson' as con
 Wraps a nullable value in an `Option`. When `logContext` is given and the value is `null` or
 `undefined`, it also writes a debug log record.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { Effect, Option } from 'effect'",
+    "declare namespace __Signature {"
+  ],
+  "after": [
+    "}"
+  ]
+}
+-->
 ```ts
 const toOption: <T>(
   value: T | null | undefined,
@@ -85,6 +107,17 @@ const maybeTitle = toOption<string>(null, 'page title');
 Runs a Promise-returning thunk as an Effect and maps a rejection through `onError`. It is a thin
 wrapper over `Effect.tryPromise`.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { Effect } from 'effect'",
+    "declare namespace __Signature {"
+  ],
+  "after": [
+    "}"
+  ]
+}
+-->
 ```ts
 const fromPromise: <A, E>(
   promise: () => Promise<A>,
@@ -116,6 +149,17 @@ Runs every cleanup function and collects each outcome as a `Result`. A failed cl
 stop the others. No `concurrency` option is set, so the cleanups run one after another in array
 order.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { Effect, Result } from 'effect'",
+    "declare namespace __Signature {"
+  ],
+  "after": [
+    "}"
+  ]
+}
+-->
 ```ts
 const cleanupResources: <E>(
   resources: Array<{
@@ -157,6 +201,17 @@ const failedCount = cleanupResources([
 
 Folds an `Option` into one value. It calls `Option.match` with the two handlers.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { Option } from 'effect'",
+    "declare namespace __Signature {"
+  ],
+  "after": [
+    "}"
+  ]
+}
+-->
 ```ts
 const matchOption: <A, B>(
   option: Option.Option<A>,

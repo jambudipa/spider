@@ -86,6 +86,14 @@ const restored = decodePage({
 The TypeScript type of a decoded page. It is derived from `PageDataSchema`, so every
 field is `readonly`.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { PageDataSchema } from '@jambudipa/spider'",
+    "import { Schema } from 'effect'"
+  ]
+}
+-->
 ```ts
 type PageData = Schema.Schema.Type<typeof PageDataSchema>
 ```

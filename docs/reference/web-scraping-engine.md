@@ -39,6 +39,14 @@ sources: [src/lib/WebScrapingEngine/WebScrapingEngine.service.ts, src/lib/WebScr
 The Effect service tag. Its identifier is `'WebScrapingEngine'` and its shape is
 `WebScrapingEngineService`.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { WebScrapingEngineService } from '@jambudipa/spider'",
+    "import { Context } from 'effect'"
+  ]
+}
+-->
 ```ts
 class WebScrapingEngine extends Context.Service<WebScrapingEngine, WebScrapingEngineService>()('WebScrapingEngine') {}
 ```
@@ -77,6 +85,14 @@ const program = Effect.gen(function* () {
 
 The operations of the engine.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { HttpOperationError, HttpPostOperationError, HttpResponse, LoginCredentials, LoginError, ScrapingSession, SessionError, SessionLoadError, SessionNotValidError } from '@jambudipa/spider'",
+    "import { Effect } from 'effect'"
+  ]
+}
+-->
 ```ts
 interface WebScrapingEngineService {
   login: (credentials: LoginCredentials) =>
@@ -216,6 +232,18 @@ const program = Effect.gen(function* () {
 
 An `Effect` that builds a `WebScrapingEngineService` from the services in context.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { CookieManager, EnhancedHttpClient, SessionStore, StateManager, TokenExtractor, WebScrapingEngineService } from '@jambudipa/spider'",
+    "import { Effect } from 'effect'",
+    "declare namespace __Signature {"
+  ],
+  "after": [
+    "}"
+  ]
+}
+-->
 ```ts
 const makeWebScrapingEngine: Effect.Effect<
   WebScrapingEngineService,
@@ -232,6 +260,18 @@ const makeWebScrapingEngine: Effect.Effect<
 
 A layer that supplies `WebScrapingEngine` from `makeWebScrapingEngine`.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { CookieManager, EnhancedHttpClient, SessionStore, StateManager, TokenExtractor, WebScrapingEngine } from '@jambudipa/spider'",
+    "import { Layer } from 'effect'",
+    "declare namespace __Signature {"
+  ],
+  "after": [
+    "}"
+  ]
+}
+-->
 ```ts
 const WebScrapingEngineLive: Layer.Layer<
   WebScrapingEngine,
@@ -284,6 +324,14 @@ const credentials: LoginCredentials = {
 The session state that `login`, `createSession` and `loadSession` return. It is a snapshot; it
 does not change when the stored tokens change later.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { TokenType } from '@jambudipa/spider'",
+    "import { DateTime, HashMap } from 'effect'"
+  ]
+}
+-->
 ```ts
 interface ScrapingSession {
   id: string;
@@ -352,6 +400,13 @@ const program = Effect.gen(function* () {
 
 The union of the engine's own errors.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { LoginError, SessionLoadError, SessionNotValidError } from '@jambudipa/spider'"
+  ]
+}
+-->
 ```ts
 type WebScrapingEngineError = LoginError | SessionNotValidError | SessionLoadError;
 ```
@@ -374,6 +429,13 @@ const describe = (e: WebScrapingEngineError): string => {
 
 The union of the errors that an HTTP client request can raise.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { NetworkError, ParseError, TimeoutError } from '@jambudipa/spider'"
+  ]
+}
+-->
 ```ts
 type HttpOperationError = NetworkError | ParseError | TimeoutError;
 ```

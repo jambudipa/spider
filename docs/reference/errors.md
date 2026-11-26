@@ -61,6 +61,18 @@ The generic base error for an operation that failed. The package exports it as a
 consumer code cannot construct it or use it with `instanceof`. Use
 [`isSpiderError`](#isspidererror) to test for it.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { Data } from 'effect'",
+    "declare namespace __Signature {"
+  ],
+  "after": [
+    "{}",
+    "}"
+  ]
+}
+-->
 ```ts
 class SpiderError extends Data.TaggedError('SpiderError')<{
   readonly operation: string;
@@ -82,6 +94,18 @@ is present.
 
 A network request failure: a transport error or an unsuccessful HTTP status.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { Data } from 'effect'",
+    "declare namespace __Signature {"
+  ],
+  "after": [
+    "{}",
+    "}"
+  ]
+}
+-->
 ```ts
 class NetworkError extends Data.TaggedError('NetworkError')<{
   readonly url: string;
@@ -113,6 +137,18 @@ The spider classifies a `NetworkError` by its `statusCode` into the `http_5xx`, 
 
 An operation that ran past its timeout.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { Data } from 'effect'",
+    "declare namespace __Signature {"
+  ],
+  "after": [
+    "{}",
+    "}"
+  ]
+}
+-->
 ```ts
 class TimeoutError extends Data.TaggedError('TimeoutError')<{
   readonly url: string;
@@ -135,6 +171,18 @@ A failure to fetch `/robots.txt`. The robots service uses it internally and turn
 refused verdict with the reason `robots-unavailable`; no public method fails with it. See
 [Robots](robots.md).
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { Data } from 'effect'",
+    "declare namespace __Signature {"
+  ],
+  "after": [
+    "{}",
+    "}"
+  ]
+}
+-->
 ```ts
 class RobotsTxtError extends Data.TaggedError('RobotsTxtError')<{
   readonly url: string;
@@ -153,6 +201,18 @@ class RobotsTxtError extends Data.TaggedError('RobotsTxtError')<{
 
 A failure to read or process a response body.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { Data } from 'effect'",
+    "declare namespace __Signature {"
+  ],
+  "after": [
+    "{}",
+    "}"
+  ]
+}
+-->
 ```ts
 class ResponseError extends Data.TaggedError('ResponseError')<{
   readonly url: string;
@@ -169,6 +229,18 @@ class ResponseError extends Data.TaggedError('ResponseError')<{
 
 Input that does not match an expected format.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { Data } from 'effect'",
+    "declare namespace __Signature {"
+  ],
+  "after": [
+    "{}",
+    "}"
+  ]
+}
+-->
 ```ts
 class ParseError extends Data.TaggedError('ParseError')<{
   readonly input?: string;
@@ -195,6 +267,18 @@ class ParseError extends Data.TaggedError('ParseError')<{
 
 A value that breaks a named constraint.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { Data } from 'effect'",
+    "declare namespace __Signature {"
+  ],
+  "after": [
+    "{}",
+    "}"
+  ]
+}
+-->
 ```ts
 class ValidationError extends Data.TaggedError('ValidationError')<{
   readonly field: string;
@@ -232,6 +316,18 @@ const hostname = parseUrl('not a url').pipe(
 A configuration problem described by a free-text message. The scheduler raises it from
 `getState` when no state key is configured.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { Data } from 'effect'",
+    "declare namespace __Signature {"
+  ],
+  "after": [
+    "{}",
+    "}"
+  ]
+}
+-->
 ```ts
 class ConfigurationError extends Data.TaggedError('ConfigurationError')<{
   readonly message: string;
@@ -244,6 +340,18 @@ class ConfigurationError extends Data.TaggedError('ConfigurationError')<{
 An invalid value for one named configuration field. `makeSpiderConfig` throws it synchronously
 for invalid options; the other raisers fail their Effect with it.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { Data } from 'effect'",
+    "declare namespace __Signature {"
+  ],
+  "after": [
+    "{}",
+    "}"
+  ]
+}
+-->
 ```ts
 class ConfigError extends Data.TaggedError('ConfigError')<{
   readonly field: string;
@@ -269,6 +377,18 @@ class ConfigError extends Data.TaggedError('ConfigError')<{
 A failure inside a middleware phase. The `SpiderMiddleware` methods declare it as their error
 type.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { Data } from 'effect'",
+    "declare namespace __Signature {"
+  ],
+  "after": [
+    "{}",
+    "}"
+  ]
+}
+-->
 ```ts
 class MiddlewareError extends Data.TaggedError('MiddlewareError')<{
   readonly phase: 'transform' | 'error' | 'request' | 'response';
@@ -288,6 +408,18 @@ class MiddlewareError extends Data.TaggedError('MiddlewareError')<{
 
 A failed file-system operation on one path. No exported API raises it.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { Data } from 'effect'",
+    "declare namespace __Signature {"
+  ],
+  "after": [
+    "{}",
+    "}"
+  ]
+}
+-->
 ```ts
 class FileSystemError extends Data.TaggedError('FileSystemError')<{
   readonly operation: 'read' | 'write' | 'create' | 'delete';
@@ -310,6 +442,18 @@ resumability backends and strategies fail with [`ResumabilityError`](resumabilit
 separate class with the same `_tag` (`PersistenceError`). `Effect.catchTag('PersistenceError', …)`
 matches both classes; `instanceof PersistenceError` matches only this one.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { Data } from 'effect'",
+    "declare namespace __Signature {"
+  ],
+  "after": [
+    "{}",
+    "}"
+  ]
+}
+-->
 ```ts
 class PersistenceError extends Data.TaggedError('PersistenceError')<{
   readonly operation: string;
@@ -330,6 +474,18 @@ class PersistenceError extends Data.TaggedError('PersistenceError')<{
 A response whose content type is not in the accepted list. `ScraperService.fetchAndParse` raises
 it before it parses the body.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { Data } from 'effect'",
+    "declare namespace __Signature {"
+  ],
+  "after": [
+    "{}",
+    "}"
+  ]
+}
+-->
 ```ts
 class ContentTypeError extends Data.TaggedError('ContentTypeError')<{
   readonly url: string;
@@ -348,6 +504,18 @@ class ContentTypeError extends Data.TaggedError('ContentTypeError')<{
 A request that stopped before completion. The spider classifies it as the `timeout` fetch-error
 kind.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { Data } from 'effect'",
+    "declare namespace __Signature {"
+  ],
+  "after": [
+    "{}",
+    "}"
+  ]
+}
+-->
 ```ts
 class RequestAbortError extends Data.TaggedError('RequestAbortError')<{
   readonly url: string;
@@ -372,6 +540,18 @@ class RequestAbortError extends Data.TaggedError('RequestAbortError')<{
 An operation on a browser adapter before its setup completed. Only internal browser code raises
 it.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { Data } from 'effect'",
+    "declare namespace __Signature {"
+  ],
+  "after": [
+    "{}",
+    "}"
+  ]
+}
+-->
 ```ts
 class AdapterNotInitialisedError extends Data.TaggedError('AdapterNotInitialisedError')<{
   readonly adapterId: string;
@@ -389,6 +569,18 @@ class AdapterNotInitialisedError extends Data.TaggedError('AdapterNotInitialised
 A browser-level failure: launch, context, or page creation. `BrowserEngineService.launch` and
 `createPage` fail with it.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { Data } from 'effect'",
+    "declare namespace __Signature {"
+  ],
+  "after": [
+    "{}",
+    "}"
+  ]
+}
+-->
 ```ts
 class BrowserError extends Data.TaggedError('BrowserError')<{
   readonly operation: string;
@@ -413,6 +605,18 @@ class BrowserError extends Data.TaggedError('BrowserError')<{
 
 A failure to close a browser context or a browser. Only internal browser code raises it.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { Data } from 'effect'",
+    "declare namespace __Signature {"
+  ],
+  "after": [
+    "{}",
+    "}"
+  ]
+}
+-->
 ```ts
 class BrowserCleanupError extends Data.TaggedError('BrowserCleanupError')<{
   readonly resourceType: 'context' | 'browser';
@@ -432,6 +636,18 @@ class BrowserCleanupError extends Data.TaggedError('BrowserCleanupError')<{
 A failed operation on one browser page. `BrowserEngineService` page methods (`navigateTo`,
 `click`, `fill`, `scroll`, and others) fail with it.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { Data } from 'effect'",
+    "declare namespace __Signature {"
+  ],
+  "after": [
+    "{}",
+    "}"
+  ]
+}
+-->
 ```ts
 class PageError extends Data.TaggedError('PageError')<{
   readonly url: string;
@@ -449,6 +665,18 @@ class PageError extends Data.TaggedError('PageError')<{
 A state operation that did not complete. `SpiderService.resume` fails with it, with
 `operation: 'load'`, when it cannot load the saved state.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { Data } from 'effect'",
+    "declare namespace __Signature {"
+  ],
+  "after": [
+    "{}",
+    "}"
+  ]
+}
+-->
 ```ts
 class StateError extends Data.TaggedError('StateError')<{
   readonly operation: 'save' | 'load' | 'delete' | 'update';
@@ -468,6 +696,18 @@ the same fields. `Effect.catchTag('SessionError', …)` matches both classes;
 `instanceof SessionError` matches only this one. See [HTTP client](http-client.md) and
 [Web scraping engine](web-scraping-engine.md).
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { Data } from 'effect'",
+    "declare namespace __Signature {"
+  ],
+  "after": [
+    "{}",
+    "}"
+  ]
+}
+-->
 ```ts
 class SessionError extends Data.TaggedError('SessionError')<{
   readonly sessionId?: string;
@@ -487,6 +727,18 @@ class SessionError extends Data.TaggedError('SessionError')<{
 
 A crawler decision that stops work on one URL. No exported API raises it.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { Data } from 'effect'",
+    "declare namespace __Signature {"
+  ],
+  "after": [
+    "{}",
+    "}"
+  ]
+}
+-->
 ```ts
 class CrawlError extends Data.TaggedError('CrawlError')<{
   readonly url: string;
@@ -507,6 +759,18 @@ class CrawlError extends Data.TaggedError('CrawlError')<{
 
 A failed work-queue operation. No exported API raises it.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { Data } from 'effect'",
+    "declare namespace __Signature {"
+  ],
+  "after": [
+    "{}",
+    "}"
+  ]
+}
+-->
 ```ts
 class QueueError extends Data.TaggedError('QueueError')<{
   readonly operation: 'enqueue' | 'dequeue' | 'peek';
@@ -522,6 +786,13 @@ class QueueError extends Data.TaggedError('QueueError')<{
 
 A union of the error classes in this module. It narrows on `_tag`.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { AdapterNotInitialisedError, BrowserCleanupError, BrowserError, ConfigError, ConfigurationError, ContentTypeError, CrawlError, FileSystemError, MiddlewareError, NetworkError, PageError, ParseError, PersistenceError, QueueError, RequestAbortError, ResponseError, SessionError, SpiderError, StateError, TimeoutError, ValidationError } from '@jambudipa/spider'"
+  ]
+}
+-->
 ```ts
 type AllSpiderErrors =
   | SpiderError | NetworkError | TimeoutError | ResponseError | ParseError
@@ -556,6 +827,17 @@ describe(ParseError.json('{oops'));
 
 Narrows an unknown value to [`SpiderError`](#spidererror) with `instanceof`.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { SpiderError } from '@jambudipa/spider'",
+    "declare namespace __Signature {"
+  ],
+  "after": [
+    "}"
+  ]
+}
+-->
 ```ts
 const isSpiderError: (error: unknown) => error is SpiderError;
 ```
@@ -565,6 +847,17 @@ const isSpiderError: (error: unknown) => error is SpiderError;
 Narrows an unknown value to [`NetworkError`](#networkerror) or [`TimeoutError`](#timeouterror)
 with `instanceof`.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { NetworkError, TimeoutError } from '@jambudipa/spider'",
+    "declare namespace __Signature {"
+  ],
+  "after": [
+    "}"
+  ]
+}
+-->
 ```ts
 const isNetworkError: (error: unknown) => error is NetworkError | TimeoutError;
 ```
@@ -574,6 +867,17 @@ const isNetworkError: (error: unknown) => error is NetworkError | TimeoutError;
 Narrows an unknown value to [`BrowserError`](#browsererror) or [`PageError`](#pageerror) with
 `instanceof`.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { BrowserError, PageError } from '@jambudipa/spider'",
+    "declare namespace __Signature {"
+  ],
+  "after": [
+    "}"
+  ]
+}
+-->
 ```ts
 const isBrowserError: (error: unknown) => error is BrowserError | PageError;
 ```

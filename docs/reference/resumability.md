@@ -45,6 +45,13 @@ The package exports no Redis backend class and no Redis client type. `Resumabili
 
 ## ResumabilityConfig
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { HybridPersistenceConfig, StorageBackend } from '@jambudipa/spider'"
+  ]
+}
+-->
 ```ts
 interface ResumabilityConfig {
   strategy: 'full-state' | 'delta' | 'hybrid' | 'auto';
@@ -193,6 +200,17 @@ const fileConfig = ResumabilityConfigs.file('./spider-state'); // strategy: 'aut
 
 Builds a `StateOperation` from a change and the state after that change.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { SpiderState, StateDelta, StateOperation } from '@jambudipa/spider'",
+    "declare namespace __Signature {"
+  ],
+  "after": [
+    "}"
+  ]
+}
+-->
 ```ts
 const createStateOperation: (
   delta: StateDelta,
@@ -514,6 +532,13 @@ const strategy = new HybridPersistence(new FileStorageBackend('./spider-state'),
 
 ## DEFAULT_HYBRID_CONFIG
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { HybridPersistenceConfig } from '@jambudipa/spider'"
+  ]
+}
+-->
 ```ts
 const DEFAULT_HYBRID_CONFIG: HybridPersistenceConfig = {
   snapshotInterval: 1000,
@@ -552,6 +577,14 @@ All fields are required in the type. Spread `DEFAULT_HYBRID_CONFIG` to change on
 
 The contract that the three strategy classes implement. A custom strategy can implement it, but `ResumabilityConfig.strategy` accepts only the four names, so `ResumabilityService` cannot use a custom strategy.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { ResumabilityError, SpiderState, SpiderStateKey, StateOperation } from '@jambudipa/spider'",
+    "import { Effect, Option } from 'effect'"
+  ]
+}
+-->
 ```ts
 interface PersistenceStrategy {
   persist(operation: StateOperation): Effect.Effect<void, ResumabilityError>;
@@ -569,6 +602,13 @@ interface PersistenceStrategy {
 
 The failure type of every persistence operation in this module. It is exported as `ResumabilityError`, and its `_tag` is `'PersistenceError'`.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { Data } from 'effect'"
+  ]
+}
+-->
 ```ts
 class ResumabilityError extends Data.TaggedError('PersistenceError')<{
   readonly message: string;
@@ -605,6 +645,17 @@ export const safeRestore = Effect.gen(function* () {
 
 A `Schema.Class` for one ordered change. Construct it with `new StateDelta({...})`; the constructor validates the fields.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { PriorityRequest } from '@jambudipa/spider'",
+    "declare namespace __Signature {"
+  ],
+  "after": [
+    "}"
+  ]
+}
+-->
 ```ts
 class StateDelta {
   readonly stateKey: string;
@@ -626,6 +677,13 @@ class StateDelta {
 
 ## StateOperation
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { SpiderState, StateDelta } from '@jambudipa/spider'"
+  ]
+}
+-->
 ```ts
 interface StateOperation {
   readonly delta: StateDelta;
@@ -646,6 +704,14 @@ Build one with [`createStateOperation`](#createstateoperation).
 
 The contract of a storage backend. `name`, `capabilities`, `initialize` and `cleanup` are required. Every other method is optional; a strategy fails with `ResumabilityError` when it needs a missing method.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { ResumabilityError, SpiderState, SpiderStateKey, StateDelta, StorageCapabilities } from '@jambudipa/spider'",
+    "import { Effect, Option } from 'effect'"
+  ]
+}
+-->
 ```ts
 interface StorageBackend {
   readonly capabilities: StorageCapabilities;

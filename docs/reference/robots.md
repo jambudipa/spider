@@ -130,6 +130,13 @@ export const inspect = Effect.gen(function* () {
 
 ## RobotsCheck
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { RobotsCheckReason } from '@jambudipa/spider'"
+  ]
+}
+-->
 ```ts
 interface RobotsCheck {
   readonly allowed: boolean;
@@ -182,6 +189,13 @@ export const describe = (reason: RobotsCheckReason): string => {
 
 ## RobotsRules
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { RobotsRule } from '@jambudipa/spider'"
+  ]
+}
+-->
 ```ts
 interface RobotsRules {
   readonly rules: readonly RobotsRule[];

@@ -138,6 +138,17 @@ reads as a redirect. On a client-rendered site this fallback usually returns
 
 When the signed-in page has no stable selector, match on visible text:
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import type { SessionValidationRequest } from '@jambudipa/spider'",
+    "const request: SessionValidationRequest ="
+  ],
+  "after": [
+    "void request"
+  ]
+}
+-->
 ```typescript
 { url: 'https://example.com/my-account', marker: { text: 'Sign out' } }
 ```

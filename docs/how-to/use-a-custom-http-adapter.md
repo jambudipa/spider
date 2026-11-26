@@ -118,6 +118,14 @@ Keep these points of the contract:
 
 ### 2. Put the adapter in the configuration
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { HttpAdapter } from '@jambudipa/spider'",
+    "declare const myAdapter: HttpAdapter"
+  ]
+}
+-->
 ```typescript
 import { makeSpiderConfig } from '@jambudipa/spider';
 
@@ -129,6 +137,14 @@ export const config = makeSpiderConfig({
 
 Provide the configuration as usual. Every page fetch now goes through `myAdapter`:
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { makeSpiderConfig } from '@jambudipa/spider'",
+    "declare const config: ReturnType<typeof makeSpiderConfig>"
+  ]
+}
+-->
 ```typescript
 import {
   CrawlResult,
@@ -173,6 +189,14 @@ Pass an `HttpAdapterSelector`, a function from the request to an adapter. The sp
 calls it synchronously for every request. This example sends two hosts to the custom
 adapter and keeps the built-in adapter for the rest of the crawl:
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { HttpAdapter } from '@jambudipa/spider'",
+    "declare const myAdapter: HttpAdapter"
+  ]
+}
+-->
 ```typescript
 import {
   defaultUndiciAdapter,

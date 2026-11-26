@@ -32,6 +32,14 @@ sources: [src/lib/HttpAdapter/HttpAdapter.types.ts, src/lib/HttpAdapter/defaultU
 The fetcher contract. An implementation dispatches one request and returns either a response
 or a structured error.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { HttpAdapterError, HttpAdapterRequest, HttpAdapterResponse } from '@jambudipa/spider'",
+    "import { Effect } from 'effect'"
+  ]
+}
+-->
 ```ts
 interface HttpAdapter {
   readonly fetch: (
@@ -147,6 +155,13 @@ const response: HttpAdapterResponse = {
 The structured failure an adapter returns. It is a plain object, so an adapter author does not
 need Effect to construct one.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { PageFetchErrorKind } from '@jambudipa/spider'"
+  ]
+}
+-->
 ```ts
 interface HttpAdapterError {
   readonly kind: PageFetchErrorKind;
@@ -179,6 +194,13 @@ A function that chooses an adapter for each request. One configuration field the
 both a global swap (return one adapter) and a per-domain swap (return one of several adapters
 based on `request.url`).
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { HttpAdapter, HttpAdapterRequest } from '@jambudipa/spider'"
+  ]
+}
+-->
 ```ts
 type HttpAdapterSelector = (request: HttpAdapterRequest) => HttpAdapter;
 ```
@@ -210,6 +232,17 @@ const config = makeSpiderConfig({ httpAdapter: selector });
 The built-in adapter. It wraps `globalThis.fetch` (Node's undici), and the spider uses it when
 `httpAdapter` is undefined.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { HttpAdapter } from '@jambudipa/spider'",
+    "declare namespace __Signature {"
+  ],
+  "after": [
+    "}"
+  ]
+}
+-->
 ```ts
 const defaultUndiciAdapter: HttpAdapter;
 ```

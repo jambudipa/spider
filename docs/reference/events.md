@@ -81,6 +81,14 @@ const SpiderLive = SpiderService.layer.pipe(
 
 The service shape of `SpiderEventSink`.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { SpiderEvent } from '@jambudipa/spider'",
+    "import { Effect } from 'effect'"
+  ]
+}
+-->
 ```ts
 interface SpiderEventSinkService {
   readonly emit: (event: SpiderEvent) => Effect.Effect<void>
@@ -95,6 +103,18 @@ interface SpiderEventSinkService {
 
 A layer that provides a sink whose `emit` discards every event.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { SpiderEventSink } from '@jambudipa/spider'",
+    "import { Layer } from 'effect'",
+    "declare namespace __Signature {"
+  ],
+  "after": [
+    "}"
+  ]
+}
+-->
 ```ts
 const SpiderEventSinkNoop: Layer.Layer<SpiderEventSink>
 ```
@@ -112,6 +132,13 @@ const SpiderLive = SpiderService.layer.pipe(
 
 The union of every event that the sink can receive.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { DomainCompleteEvent, DomainRetryScheduledEvent, DomainStartEvent, DomainStoppedEvent, PageScrapedEvent, RobotsBlockedEvent, SpiderCompleteEvent, SpiderErrorEvent, SpiderStartEvent, SpiderStoppedEvent, StartUrlChosenEvent, StartUrlRedirectedEvent, WorkerInterruptedEvent } from '@jambudipa/spider'"
+  ]
+}
+-->
 ```ts
 type SpiderEvent =
   | SpiderStartEvent

@@ -78,6 +78,13 @@ The engine merges the supplied object over the defaults with a shallow spread. A
 
 The configuration used for every field that the caller does not set.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { BrowserEngineConfig } from '@jambudipa/spider'"
+  ]
+}
+-->
 ```ts
 const DEFAULT_BROWSER_ENGINE_CONFIG: Required<BrowserEngineConfig> = {
   headless: true,
@@ -121,6 +128,15 @@ interface PageElement {
 The operations of the engine. The engine keeps one browser, one context, and one current
 page. Page operations act on the current page.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { BrowserError, PageError } from '@jambudipa/spider'",
+    "import { Effect } from 'effect'",
+    "import type { Page } from 'playwright'"
+  ]
+}
+-->
 ```ts
 interface BrowserEngineServiceInterface {
   launch: () => Effect.Effect<void, BrowserError>;
@@ -168,6 +184,18 @@ fills, and scrolls.
 Builds an engine bound to `config`. The browser does not start until `launch` or
 `createPage` runs.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { BrowserEngineConfig, BrowserEngineServiceInterface } from '@jambudipa/spider'",
+    "import { Effect } from 'effect'",
+    "declare namespace __Signature {"
+  ],
+  "after": [
+    "}"
+  ]
+}
+-->
 ```ts
 const makeBrowserEngine: (
   config?: BrowserEngineConfig
@@ -232,6 +260,18 @@ const program = Effect.gen(function* () {
 
 The default layer. It is the same value as `BrowserEngineService.layer`.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { BrowserEngineService } from '@jambudipa/spider'",
+    "import { Layer } from 'effect'",
+    "declare namespace __Signature {"
+  ],
+  "after": [
+    "}"
+  ]
+}
+-->
 ```ts
 const BrowserEngineLive: Layer.Layer<BrowserEngineService>
 ```
@@ -240,6 +280,18 @@ const BrowserEngineLive: Layer.Layer<BrowserEngineService>
 
 Returns a layer that provides an engine built with `config`.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { BrowserEngineConfig, BrowserEngineService } from '@jambudipa/spider'",
+    "import { Layer } from 'effect'",
+    "declare namespace __Signature {"
+  ],
+  "after": [
+    "}"
+  ]
+}
+-->
 ```ts
 const BrowserEngineWithConfig: (
   config: BrowserEngineConfig
@@ -269,6 +321,18 @@ Runs `operation` with the engine from `BrowserEngineService` and calls `close()`
 engine when the operation ends. The release runs on success, on failure, and on
 interruption.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { BrowserEngineService, BrowserEngineServiceInterface } from '@jambudipa/spider'",
+    "import { Effect } from 'effect'",
+    "declare namespace __Signature {"
+  ],
+  "after": [
+    "}"
+  ]
+}
+-->
 ```ts
 const withBrowser: <A, E, R>(
   operation: (engine: BrowserEngineServiceInterface) => Effect.Effect<A, E, R>

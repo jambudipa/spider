@@ -38,6 +38,14 @@ sources: [src/lib/StateManager/StateManager.service.ts, src/lib/StateManager/ind
 The Effect service tag. Its identifier is `'StateManager'` and its shape is
 `StateManagerService`.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { StateManagerService } from '@jambudipa/spider'",
+    "import { Context } from 'effect'"
+  ]
+}
+-->
 ```ts
 class StateManager extends Context.Service<StateManager, StateManagerService>()('StateManager') {}
 ```
@@ -60,6 +68,14 @@ const program = Effect.gen(function* () {
 
 The operations of the service. Every operation has no service requirements.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { APITokenNotFoundError, CSRFTokenNotFoundError, StorageKeyNotFoundError, TokenExpiredError, TokenNotFoundError, TokenType } from '@jambudipa/spider'",
+    "import { Effect } from 'effect'"
+  ]
+}
+-->
 ```ts
 interface StateManagerService {
   extractCSRFToken: (html: string) => Effect.Effect<string, CSRFTokenNotFoundError>;
@@ -130,6 +146,18 @@ const program = Effect.gen(function* () {
 A layer that supplies `StateManager`. Each build of the layer calls `makeStateManager`, so it
 holds its own token and storage maps.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { StateManager } from '@jambudipa/spider'",
+    "import { Layer } from 'effect'",
+    "declare namespace __Signature {"
+  ],
+  "after": [
+    "}"
+  ]
+}
+-->
 ```ts
 const StateManagerLive: Layer.Layer<StateManager>;
 ```
@@ -151,6 +179,18 @@ const program = Effect.gen(function* () {
 Builds one `StateManagerService` with empty token, local storage and session storage maps. Two
 calls give two instances that share no state.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { StateManagerService } from '@jambudipa/spider'",
+    "import { Effect } from 'effect'",
+    "declare namespace __Signature {"
+  ],
+  "after": [
+    "}"
+  ]
+}
+-->
 ```ts
 const makeStateManager: () => Effect.Effect<StateManagerService>;
 ```
@@ -202,6 +242,13 @@ const type: TokenType = TokenType.CSRF; // 'csrf'
 
 One stored credential.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { TokenType } from '@jambudipa/spider'"
+  ]
+}
+-->
 ```ts
 interface Token {
   type: TokenType;

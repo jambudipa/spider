@@ -84,6 +84,13 @@ interface LinkExtractionResult {
 
 The extraction threw, for example on an invalid selector in `restrictCss`.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { Data } from 'effect'"
+  ]
+}
+-->
 ```ts
 class LinkExtractionError extends Data.TaggedError('LinkExtractionError')<{
   readonly message: string;
@@ -99,6 +106,14 @@ class LinkExtractionError extends Data.TaggedError('LinkExtractionError')<{
 
 ## LinkExtractorServiceInterface
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { LinkExtractionError, LinkExtractionResult, LinkExtractorConfig } from '@jambudipa/spider'",
+    "import { Effect } from 'effect'"
+  ]
+}
+-->
 ```ts
 interface LinkExtractorServiceInterface {
   extractLinks: (
@@ -161,6 +176,18 @@ const program = Effect.gen(function* () {
 
 The default layer. It is the same value as `LinkExtractorService.layer`.
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { LinkExtractorService } from '@jambudipa/spider'",
+    "import { Layer } from 'effect'",
+    "declare namespace __Signature {"
+  ],
+  "after": [
+    "}"
+  ]
+}
+-->
 ```ts
 const LinkExtractorServiceLayer: Layer.Layer<LinkExtractorService>
 ```

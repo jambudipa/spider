@@ -197,6 +197,13 @@ Crawl finished
 
 Now let Spider follow links. In `crawl.ts`, replace `maxPages: 1,` with `maxDepth: 3,`:
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { makeSpiderConfig } from '@jambudipa/spider'"
+  ]
+}
+-->
 ```typescript
 const config = makeSpiderConfig({
   maxDepth: 3,
@@ -245,6 +252,14 @@ import {
 
 Add this event sink below `printResult`:
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { SpiderEventSink } from '@jambudipa/spider'",
+    "import { Effect, Layer } from 'effect'"
+  ]
+}
+-->
 ```typescript
 const printEvents = Layer.succeed(SpiderEventSink, {
   emit: (event) =>
@@ -263,6 +278,18 @@ const printEvents = Layer.succeed(SpiderEventSink, {
 
 Then use it in `spiderLayer`:
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { SpiderConfig, SpiderService } from '@jambudipa/spider'",
+    "import { Layer } from 'effect'",
+    "import { makeSpiderConfig } from '@jambudipa/spider'",
+    "declare const config: ReturnType<typeof makeSpiderConfig>",
+    "import { SpiderEventSink } from '@jambudipa/spider'",
+    "declare const printEvents: Layer.Layer<SpiderEventSink>"
+  ]
+}
+-->
 ```typescript
 const spiderLayer = SpiderService.layer.pipe(
   Layer.provide(Layer.mergeAll(SpiderConfig.layerWith(config), printEvents))

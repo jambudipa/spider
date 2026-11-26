@@ -19,7 +19,6 @@ semantics.
 | # | Severity | Location | Behaviour | Consequence |
 | --- | --- | --- | --- | --- |
 | 1 | High | `src/lib/Spider/Spider.service.ts:2485–2660` (`resume`) | Ignores its `stateKey` and `persistence` arguments, reads the in-memory `SpiderSchedulerService` state instead, and looks for a `pendingUrls` field that `SpiderState` does not have (it has `pendingRequests`). Always returns `urlsProcessed: 0`. | `spider.resume` never crawls anything. |
-| 2 | High | `src/lib/Spider/Spider.service.ts` (`crawl`); `src/lib/Config/SpiderConfig.service.ts` (`enableResumability`) | `crawl` never writes resumability state. `enableResumability` only gates `resume`. | Turning resumability on saves nothing; the application must save snapshots itself. |
 
 ### Crawl behaviour
 
@@ -52,6 +51,7 @@ semantics.
 
 | Location | Defect | Commit |
 | --- | --- | --- |
+| `src/lib/Spider/Spider.service.ts` (`crawl`); `src/lib/Config/SpiderConfig.service.ts` (`enableResumability`) | #2: `crawl` never wrote resumability state. A `saveState: { key, persistence }` option now saves the start URLs as pending and updates the state as each site finishes. Regression test added. | `main` |
 | `src/lib/Resumability/backends/PostgresStorageBackend.ts` (`listSessions`) | #25: the row type declared `created_at` as `string`, but the `pg` driver returns a `Date`. It is now `Date \| string`; both forms decode. Covered by the Postgres round-trip test. | `main` |
 | `src/lib/Resumability/backends/FileStorageBackend.ts:166` (`loadState`), `:522` (`listSessions`) | #3: Saved state did not decode: the JSON schemas had no codec for the `Date` fields, so `loadState` failed and `listSessions` returned `[]`. The schemas now use `Schema.toCodecJson`. Regression tests added. | `main` |
 | `src/lib/Config/SpiderConfig.service.ts:1522` (`getSkipFileExtensions`) | #20: `getSkipFileExtensions` returned the legacy list or `[]`, not the list the filter applied. It now returns the applied list. Regression test added. | `main` |

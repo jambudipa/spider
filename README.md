@@ -450,7 +450,7 @@ See `src/examples/10-custom-logging.ts` for a complete example.
 | `userAgent` | `string` | `'JambudipaSpider/1.0'` | Default user agent string |
 | `followRedirects` | `boolean` | `true` | When `false`, a 3xx response is the page; its `Location` is not fetched |
 | `respectNoFollow` | `boolean` | `true` | Skip `rel="nofollow"` links and the links of a page whose robots meta says `nofollow` |
-| `enableResumability` | `boolean` | `false` | Enable crawl state persistence |
+| `enableResumability` | `boolean` | `false` | Allow `crawl`'s `saveState` option and `resume` |
 | `allowedDomains` | `string[]` | — | Restrict crawling to these domains |
 | `blockedDomains` | `string[]` | — | Never crawl these domains |
 | `allowedProtocols` | `string[]` | `['http:','https:','file:','ftp:']` | Permitted URL schemes |

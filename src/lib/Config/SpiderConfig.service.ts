@@ -532,9 +532,9 @@ export interface SpiderConfigOptions {
    */
   readonly customUrlFilters?: RegExp[];
   /**
-   * Whether `SpiderService.resume` may run (default: false).
-   * The flag only gates `resume`, which fails with `ConfigError` when it is
-   * false. The crawl does not save state, whatever the value.
+   * Whether crawl state may be saved and resumed (default: false).
+   * `crawl` with a `saveState` option and `resume` both fail with
+   * `ConfigError` when it is false.
    *
    * @default false
    */

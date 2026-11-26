@@ -103,7 +103,7 @@ Crawls from the given start URLs and feeds every `CrawlResult` into `sink`.
 <!-- snippet-check: context
 {
   "before": [
-    "import { CrawlResult, SpiderLinkExtractionOptions, StartUrlEntry } from '@jambudipa/spider'",
+    "import { ConfigError, CrawlResult, SpiderLinkExtractionOptions, StartUrlEntry, StateError } from '@jambudipa/spider'",
     "import { Effect, Sink } from 'effect'",
     "interface __Signature {"
   ],
@@ -119,7 +119,7 @@ crawl: <A, E, R>(
   options?: SpiderLinkExtractionOptions
 ) => Effect.Effect<
   { completed: boolean; totalDomains: number; totalPages: number },
-  string | R,
+  string | ConfigError | StateError | R,
   never
 >
 ```
@@ -159,7 +159,8 @@ passes; `totalPages` counts the pages fetched successfully in every pass. They m
 
 **Failures:** fetch failures do not fail the Effect; each one arrives in the sink as a
 `CrawlResultError`. The error channel carries the sink's own error type `R` as declared,
-and `string`.
+and `string`. With `saveState`, the crawl fails with `ConfigError` when `enableResumability`
+is off, and with `StateError` (operation `'save'`) when the persistence cannot save.
 
 **Requirements:** none beyond the service itself.
 
@@ -545,7 +546,7 @@ The optional third argument of `crawl`.
 <!-- snippet-check: context
 {
   "before": [
-    "import { DataExtractionConfig, LinkExtractorConfig } from '@jambudipa/spider'",
+    "import { DataExtractionConfig, LinkExtractorConfig, SpiderStateKey, StatePersistence } from '@jambudipa/spider'",
     "import { Deferred } from 'effect'"
   ]
 }
@@ -555,6 +556,10 @@ interface SpiderLinkExtractionOptions {
   readonly linkExtractorConfig?: LinkExtractorConfig
   readonly extractData?: DataExtractionConfig
   readonly externalStopSignal?: Deferred.Deferred<void>
+  readonly saveState?: {
+    readonly key: SpiderStateKey
+    readonly persistence: StatePersistence
+  }
 }
 ```
 
@@ -563,6 +568,7 @@ interface SpiderLinkExtractionOptions {
 | `linkExtractorConfig` | `LinkExtractorConfig` | No | `{}` | Passed to `LinkExtractorService.extractLinks` for every page. See the [link extractor reference](./link-extractor.md). |
 | `extractData` | [`DataExtractionConfig`](#dataextractionconfig) | No | — | Applied to every page of the crawl: the start URLs and every page found through their links. The result goes into `pageData.extractedData`. |
 | `externalStopSignal` | `Deferred.Deferred<void>` | No | — | Resolve it to stop the crawl early. It has an effect only when the configuration sets `stopMode` to `'interrupt'`. The spider then emits `SpiderStoppedEvent` with `reason: 'external_abort'`. |
+| `saveState` | `{ key: SpiderStateKey; persistence: StatePersistence }` | No | — | Saves progress under `key`. Requires `enableResumability: true`. The crawl saves every start URL as a pending request with fingerprint `<url>:0`, then saves again each time a start URL's site finishes, moving it to `visitedFingerprints` and adding one to `totalProcessed`. Pass the same `key` and `persistence` to `resume`. |
 
 <!-- snippet-check: context
 {

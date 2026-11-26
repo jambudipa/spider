@@ -20,7 +20,12 @@ import {
   SpiderRequest,
   SpiderResponse,
 } from './Middleware/SpiderMiddleware.js';
-import { ConfigurationError, MiddlewareError } from './errors/effect-errors.js';
+import {
+  ConfigError,
+  ConfigurationError,
+  MiddlewareError,
+  StateError,
+} from './errors/effect-errors.js';
 
 /**
  * The main Spider service interface for web crawling.
@@ -51,14 +56,14 @@ export interface ISpider {
    * @param urlString - The starting URL for crawling
    * @param sink - Sink to process crawl results as they're produced
    * @returns Effect containing the crawl's totals; it fails with the sink's
-   * error `E`, or a `string`
+   * error `E`, a `string`, or a `ConfigError` or `StateError` from `saveState`
    */
   crawl<A, L, E>(
     _urlString: string,
     _sink: Sink.Sink<A, CrawlResult, L, E>
   ): Effect.Effect<
     { completed: boolean; totalDomains: number; totalPages: number },
-    string | E
+    string | ConfigError | StateError | E
   >;
 }
 

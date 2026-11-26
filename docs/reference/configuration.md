@@ -272,7 +272,7 @@ is optional at the call site.
 | --- | --- | --- | --- |
 | `domainRetry` | [`DomainRetryConfig`](#domainretryconfig) | `defaultDomainRetry` (disabled) | Re-run domains that failed a pass. |
 | `stopMode` | [`StopMode`](#stopmode) | `'drain'` | What happens to in-flight fetches when a stop condition fires. |
-| `enableResumability` | `boolean` | `false` | Persist crawl state so that `SpiderService.resume` can continue it. See [resumability](./resumability.md). |
+| `enableResumability` | `boolean` | `false` | Allows `crawl`'s `saveState` option, which saves progress, and `SpiderService.resume`, which continues it. Both fail with `ConfigError` when it is `false`. See [resumability](./resumability.md). |
 
 ### Worker health
 

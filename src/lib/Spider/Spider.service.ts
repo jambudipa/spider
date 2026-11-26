@@ -40,7 +40,13 @@ import {
   type LinkExtractorConfig,
   LinkExtractorService,
 } from '../LinkExtractor/index.js';
-import { SpiderSchedulerService } from '../Scheduler/SpiderScheduler.service.js';
+import {
+  PriorityRequest,
+  SpiderSchedulerService,
+  SpiderState,
+  type SpiderStateKey,
+  type StatePersistence,
+} from '../Scheduler/SpiderScheduler.service.js';
 import {
   StateError,
   ParseError,
@@ -271,6 +277,17 @@ export interface SpiderLinkExtractionOptions {
    * ```
    */
   readonly externalStopSignal?: Deferred.Deferred<void>;
+  /**
+   * Save crawl progress under `key` through `persistence`. Requires
+   * `enableResumability: true`. The crawl first saves every start URL as a
+   * pending request, then saves again each time a start URL's site
+   * finishes, moving it to the visited fingerprints. Pass the same target
+   * to `resume` to crawl what is still pending after a stop.
+   */
+  readonly saveState?: {
+    readonly key: SpiderStateKey;
+    readonly persistence: StatePersistence;
+  };
 }
 
 /**
@@ -720,6 +737,83 @@ const makeSpiderService = (config: SpiderConfigService) =>
 
               const baseConfigOptions = yield* config.getOptions();
 
+              // Progress saving (`options.saveState`). One state per call,
+              // updated under a mutex because domains finish concurrently.
+              const saveTarget = Option.fromNullishOr(options?.saveState);
+              if (
+                Option.isSome(saveTarget) &&
+                !(yield* config.isResumabilityEnabled())
+              ) {
+                return yield* new ConfigError({
+                  field: 'enableResumability',
+                  reason:
+                    'crawl saveState requires enableResumability: true in SpiderConfig.',
+                });
+              }
+              const saveNow = yield* DateTime.now;
+              const initialProgress = (key: SpiderStateKey) =>
+                new SpiderState({
+                  key,
+                  pendingRequests: resolvedEntries.map(
+                    (e) =>
+                      new PriorityRequest({
+                        request: { url: e.originalUrl, depth: 0 },
+                        priority: 0,
+                        timestamp: DateTime.toDateUtc(saveNow),
+                        fingerprint: `${e.originalUrl}:0`,
+                      })
+                  ),
+                  visitedFingerprints: [],
+                  totalProcessed: 0,
+                });
+              const progress = yield* Ref.make(
+                Option.map(saveTarget, (t) => initialProgress(t.key))
+              );
+              const saveMutex = yield* Semaphore.make(1);
+              const saveProgress = (
+                update: (state: SpiderState) => SpiderState
+              ) =>
+                Option.match(saveTarget, {
+                  onNone: () => Effect.void,
+                  onSome: (target) =>
+                    saveMutex.withPermits(1)(
+                      Ref.updateAndGet(progress, Option.map(update)).pipe(
+                        Effect.flatMap((state) =>
+                          Option.isSome(state)
+                            ? target.persistence.saveState(target.key, state.value)
+                            : Effect.void
+                        ),
+                        Effect.mapError(
+                          (cause) =>
+                            new StateError({
+                              operation: 'save',
+                              stateKey: target.key.id,
+                              cause,
+                            })
+                        )
+                      )
+                    ),
+                });
+              const markSiteDone = (startUrl: string) =>
+                saveProgress((state) => {
+                  const fingerprint = `${startUrl}:0`;
+                  if (state.visitedFingerprints.includes(fingerprint)) {
+                    return state;
+                  }
+                  return new SpiderState({
+                    key: state.key,
+                    pendingRequests: state.pendingRequests.filter(
+                      (r) => r.fingerprint !== fingerprint
+                    ),
+                    visitedFingerprints: [
+                      ...state.visitedFingerprints,
+                      fingerprint,
+                    ],
+                    totalProcessed: state.totalProcessed + 1,
+                  });
+                });
+              yield* saveProgress((state) => state);
+
               const runPass = (
                 entries: ReadonlyArray<ResolvedEntry>,
                 cycleIndex: number
@@ -762,7 +856,7 @@ const makeSpiderService = (config: SpiderConfigService) =>
                       cycleIndex,
                       passConfig,
                       crawlPagesScraped
-                    )
+                    ).pipe(Effect.tap(() => markSiteDone(originalUrl)))
                 );
                 return Effect.all(passEffects, {
                   concurrency: passConcurrency,

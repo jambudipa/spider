@@ -9,7 +9,7 @@ on:
 jobs:
   status:
     name: Overall Status Check
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04 # ponytail: Playwright 1.54.2 has no Chromium for ubuntu-26.04; unpin after a Playwright upgrade
     needs: [test-scenarios, build-check]
     if: always()
 
@@ -29,7 +29,7 @@ jobs:
 
   test-scenarios:
     name: Run All Scenarios
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04 # ponytail: Playwright 1.54.2 has no Chromium for ubuntu-26.04; unpin after a Playwright upgrade
 
     steps:
     - name: Checkout code
@@ -55,7 +55,7 @@ jobs:
 
   build-check:
     name: Build Package
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04 # ponytail: Playwright 1.54.2 has no Chromium for ubuntu-26.04; unpin after a Playwright upgrade
 
     steps:
     - name: Checkout code

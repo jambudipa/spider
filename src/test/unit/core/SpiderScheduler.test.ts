@@ -37,4 +37,27 @@ describe('SpiderSchedulerService', () => {
     );
     expect(accepted).toEqual([true, true]);
   });
+
+  it('should dequeue the highest priority first and keep FIFO order within a priority (docs/bugs.md #10)', async () => {
+    const order = await runScheduler(
+      Effect.gen(function* () {
+        const scheduler = yield* SpiderSchedulerService;
+        yield* scheduler.enqueue({ url: 'https://x.test/low', depth: 0 }, 1);
+        yield* scheduler.enqueue({ url: 'https://x.test/high-1', depth: 0 }, 10);
+        yield* scheduler.enqueue({ url: 'https://x.test/mid', depth: 0 }, 5);
+        yield* scheduler.enqueue({ url: 'https://x.test/high-2', depth: 0 }, 10);
+        const urls: string[] = [];
+        while (!(yield* scheduler.isEmpty())) {
+          urls.push((yield* scheduler.dequeue()).request.url);
+        }
+        return urls;
+      })
+    );
+    expect(order).toEqual([
+      'https://x.test/high-1',
+      'https://x.test/high-2',
+      'https://x.test/mid',
+      'https://x.test/low',
+    ]);
+  });
 });

@@ -119,13 +119,13 @@ export interface ISpiderScheduler {
    * Adds a crawl task to the processing queue with optional priority.
    *
    * @param request - Crawl task containing URL and depth
-   * @param priority - Optional priority (default: 0); the live queue is FIFO, and priority only orders a restored queue
+   * @param priority - Optional priority (default: 0); higher values are dequeued first
    * @returns Effect containing boolean indicating if task was added (false if duplicate)
    */
   enqueue(_request: CrawlTask, _priority?: number): Effect.Effect<boolean>;
 
   /**
-   * Retrieves the oldest queued task (FIFO).
+   * Retrieves the highest-priority queued task, oldest first within a priority.
    *
    * @returns Effect containing the next priority request
    */

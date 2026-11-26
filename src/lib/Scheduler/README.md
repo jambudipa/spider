@@ -1,7 +1,7 @@
 # Crawl scheduler
 
-This folder holds the FIFO request queue and persistence model for a crawl
-session. A request's priority only orders a restored queue.
+This folder holds the priority request queue and persistence model for a crawl
+session. Higher priorities leave first; equal priorities leave in FIFO order.
 Start with `SpiderScheduler.service.ts` to change request ordering, duplicate
 handling, or session restoration.
 

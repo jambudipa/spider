@@ -35,9 +35,8 @@ export class SpiderStateKey extends Schema.Class<SpiderStateKey>(
 /**
  * A crawl request with priority and metadata for scheduling.
  *
- * The live queue is FIFO: `priority` does not reorder requests as they are
- * enqueued. Only restoring saved state (`restoreFromState`, `restore`) uses it, sorting the restored requests
- * highest first before it re-enqueues them.
+ * `dequeue` returns the highest `priority` first; requests of equal priority
+ * leave in the order they were enqueued. A restored queue keeps the same order.
  *
  * @group Data Types
  * @public
@@ -120,10 +119,10 @@ export interface StatePersistence {
 /**
  * Manages request scheduling, prioritization, and state persistence for web crawling.
  *
- * The SpiderSchedulerService provides a FIFO request queue with optional persistence
- * capabilities. It handles:
+ * The SpiderSchedulerService provides a priority request queue with optional
+ * persistence capabilities. It handles:
  * - Request deduplication via fingerprinting
- * - First-in, first-out scheduling; `priority` only orders a restored queue
+ * - Highest-priority-first scheduling, first-in, first-out within a priority
  * - State persistence for resumable crawling
  * - Atomic state operations
  *
@@ -163,9 +162,20 @@ export class SpiderSchedulerService extends Context.Service<SpiderSchedulerServi
       const shouldNormalizeUrls =
         yield* config.shouldNormalizeUrlsForDeduplication();
 
-      const memoryQueue = yield* Queue.unbounded<PriorityRequest>();
+      // `pending` is the queue itself, kept sorted highest priority first and
+      // FIFO within a priority. `ready` holds one token per pending request
+      // so `dequeue` can block on an empty queue.
+      // ponytail: O(n) insert; a heap if queues grow past ~10k requests.
+      const ready = yield* Queue.unbounded<true>();
       const seenFingerprints = MutableHashMap.empty<string, boolean>();
-      const pendingRequestsForPersistence: PriorityRequest[] = []; // Keep track for persistence
+      const pendingRequestsForPersistence: PriorityRequest[] = [];
+      const insertByPriority = (request: PriorityRequest) => {
+        const at = pendingRequestsForPersistence.findIndex(
+          (r) => r.priority < request.priority
+        );
+        if (at === -1) pendingRequestsForPersistence.push(request);
+        else pendingRequestsForPersistence.splice(at, 0, request);
+      };
       let totalProcessed = 0;
       let persistenceLayer: Option.Option<StatePersistence> = Option.none();
       let currentStateKey: Option.Option<SpiderStateKey> = Option.none();
@@ -283,9 +293,9 @@ export class SpiderSchedulerService extends Context.Service<SpiderSchedulerServi
       ): Effect.Effect<void, Error> =>
         Effect.gen(function* () {
           // Clear current state
-          const currentSize = yield* Queue.size(memoryQueue);
+          const currentSize = yield* Queue.size(ready);
           for (let i = 0; i < currentSize; i++) {
-            yield* Queue.take(memoryQueue).pipe(Effect.ignore);
+            yield* Queue.take(ready).pipe(Effect.ignore);
           }
           MutableHashMap.clear(seenFingerprints);
           pendingRequestsForPersistence.length = 0; // Clear persistence array
@@ -299,10 +309,8 @@ export class SpiderSchedulerService extends Context.Service<SpiderSchedulerServi
           const sortedRequests = [...state.pendingRequests].sort(
             (a, b) => b.priority - a.priority
           );
-          pendingRequestsForPersistence.push(...sortedRequests); // Restore persistence tracking
-          yield* Effect.forEach(sortedRequests, (req) =>
-            Queue.offer(memoryQueue, req)
-          );
+          pendingRequestsForPersistence.push(...sortedRequests);
+          yield* Effect.forEach(sortedRequests, () => Queue.offer(ready, true));
 
           totalProcessed = state.totalProcessed;
           currentStateKey = Option.some(state.key);
@@ -338,8 +346,8 @@ export class SpiderSchedulerService extends Context.Service<SpiderSchedulerServi
             MutableHashMap.set(seenFingerprints, fingerprint, true);
             const priorityRequest = createPriorityRequest(request, priority);
 
-            yield* Queue.offer(memoryQueue, priorityRequest);
-            pendingRequestsForPersistence.push(priorityRequest); // Track for persistence
+            insertByPriority(priorityRequest);
+            yield* Queue.offer(ready, true);
 
             // Persist if persistence layer is configured
             if (
@@ -355,16 +363,11 @@ export class SpiderSchedulerService extends Context.Service<SpiderSchedulerServi
         // Dequeue highest priority request
         dequeue: () =>
           Effect.gen(function* () {
-            const request = yield* Queue.take(memoryQueue);
+            yield* Queue.take(ready);
+            // A token is offered only after its request is inserted, so the
+            // array is non-empty here.
+            const request = pendingRequestsForPersistence.shift()!;
             totalProcessed++;
-
-            // Remove from persistence tracking
-            const index = pendingRequestsForPersistence.findIndex(
-              (r) => r.fingerprint === request.fingerprint
-            );
-            if (index !== -1) {
-              pendingRequestsForPersistence.splice(index, 1);
-            }
 
             // Persist state after processing if persistence layer is configured
             if (
@@ -378,11 +381,11 @@ export class SpiderSchedulerService extends Context.Service<SpiderSchedulerServi
           }),
 
         // Get queue size
-        size: () => Queue.size(memoryQueue),
+        size: () => Queue.size(ready),
 
         // Check if queue is empty
         isEmpty: () =>
-          Queue.size(memoryQueue).pipe(Effect.map((size) => size === 0)),
+          Queue.size(ready).pipe(Effect.map((size) => size === 0)),
 
         // Get current state for persistence
         getState: () =>

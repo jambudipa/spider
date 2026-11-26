@@ -334,7 +334,7 @@ declaration and asking as a signed-in user asks a different question.
 ### Core Services
 
 - **SpiderService**: Main spider service for web crawling
-- **SpiderSchedulerService**: Manages the FIFO crawl queue and its saved state
+- **SpiderSchedulerService**: Manages the priority crawl queue and its saved state
 - **LinkExtractorService**: Extracts and filters links from HTML content
 - **InteractionDiscoveryService**: Discovers identities that only exist after an interaction
 - **ResumabilityService**: Handles state persistence and resumption

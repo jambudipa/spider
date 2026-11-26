@@ -64,7 +64,7 @@ A URL that does not parse is used unchanged. The same URL at a different depth h
 
 ### Queue order
 
-The queue is first in, first out. `dequeue` returns tasks in the order `enqueue` accepted them, whatever their `priority`. `priority` is stored on the `PriorityRequest`. `restoreFromState` sorts the restored requests by `priority`, highest first, before it queues them.
+`dequeue` returns the task with the highest `priority` first. Tasks of equal priority leave in the order `enqueue` accepted them. `restoreFromState` sorts the restored requests the same way.
 
 ### Methods
 

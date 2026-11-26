@@ -482,7 +482,7 @@ type PageFetchErrorKind =
 | `'http_429'` | A network error carried status 429. |
 | `'http_5xx'` | A network error carried a status of 500 or more. |
 | `'connection_refused'` | The connection was refused (`ECONNREFUSED`, or an adapter `connection_refused` failure). |
-| `'other'` | Any other failure, including a content type that is not text. |
+| `'other'` | Any other failure, including a content type that is not text, and a defect inside the `HttpAdapter`. |
 
 ```ts
 import type { PageFetchErrorKind } from '@jambudipa/spider'

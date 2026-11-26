@@ -1622,21 +1622,45 @@ const makeSpiderService = (config: SpiderConfigService) =>
                     Effect.map(
                       (result): Option.Option<FetchOk> => Option.some(result)
                     ),
-                    Effect.catch((error) =>
-                      Effect.gen(function* () {
+                    // `catchCause`, not `catch`: since Effect 4.0 a cause that
+                    // mixes a typed failure with a defect (for example one
+                    // thrown by an adapter finalizer) is neither retried nor
+                    // caught by `Effect.catch`, and it would end the worker
+                    // with no result. Interruption still propagates so
+                    // `stopMode: 'interrupt'` keeps working.
+                    Effect.catchCause((cause) =>
+                      Cause.hasInterrupts(cause)
+                        ? Effect.failCause(cause)
+                        : Effect.gen(function* () {
+                        const typedError = Cause.findErrorOption(cause);
+                        const error: unknown = Option.getOrElse(typedError, () =>
+                          Cause.squash(cause)
+                        );
                         const fetchEndDateTime = yield* DateTime.now;
                         const fetchDuration =
                           DateTime.toEpochMillis(fetchEndDateTime) -
                           fetchStartTime;
                         const attemptsMade = MutableRef.get(attemptCounter);
-                        const fetchError = classifyFetchError(
+                        const classified = classifyFetchError(
                           error,
                           fetchDuration,
                           attemptsMade
                         );
+                        // A pure defect is a bug, not a transport outcome.
+                        const fetchError: PageFetchError = Option.isSome(
+                          typedError
+                        )
+                          ? classified
+                          : {
+                              kind: 'other',
+                              durationMs: fetchDuration,
+                              attemptsMade,
+                              message: Cause.pretty(cause),
+                            };
 
                         yield* Effect.logWarning(
-                          error?.name === 'TimeoutException'
+                          error instanceof Error &&
+                            error.name === 'TimeoutException'
                             ? `fetch timed out after ${fetchDuration}ms`
                             : `fetch failed after ${fetchDuration}ms`
                         ).pipe(

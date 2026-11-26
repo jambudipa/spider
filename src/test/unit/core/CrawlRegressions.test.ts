@@ -22,6 +22,7 @@ import {
   SpiderEventSink,
   type SpiderEvent,
 } from '../../../lib/Logging/SpiderEventSink.js';
+import type { HttpAdapter } from '../../../lib/HttpAdapter/HttpAdapter.types.js';
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -219,4 +220,27 @@ describe('crawl regressions (docs/bugs.md)', () => {
     const stopped = ofTag(await Effect.runPromise(Ref.get(events)), 'SpiderStopped');
     expect(stopped.map((e) => e.totalPages)).toEqual([1]);
   }, 10_000);
+
+  it('should report an HttpAdapter defect as a CrawlResultError of kind other (bug 7)', async () => {
+    const adapter: HttpAdapter = {
+      fetch: (req) =>
+        new URL(req.url).pathname === '/boom'
+          ? Effect.die(new Error('adapter finalizer bug'))
+          : Effect.succeed({
+              url: req.url,
+              statusCode: 200,
+              headers: { 'content-type': 'text/html' },
+              body: page('home', ['/boom', '/ok']),
+            }),
+    };
+    serveSite({ '/': page('home') });
+    const { results } = await runCrawl('https://bug7.test/', { httpAdapter: adapter });
+    const byPath = Object.fromEntries(
+      results.map((r) => [
+        new URL(r._tag === 'ok' ? r.pageData.url : r.url).pathname,
+        r._tag === 'ok' ? 'ok' : r.error.kind,
+      ])
+    );
+    expect(byPath).toEqual({ '/': 'ok', '/boom': 'other', '/ok': 'ok' });
+  });
 });

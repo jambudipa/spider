@@ -63,6 +63,10 @@ The spider validates the configured value before each fetch. An object without a
 `fetch` member does not crash the worker: the fetch fails with `kind: 'other'` and a
 descriptive `message`, and the failure flows through the normal retry and classification path.
 
+A defect inside `fetch` (an `Effect.die`, or a throw in a finalizer) does not end the worker
+either. The page arrives in the sink as a `CrawlResultError` of `kind: 'other'` whose `message`
+holds the pretty-printed cause. Effect does not retry a defect.
+
 ```ts
 import { Effect } from 'effect';
 import { defaultUndiciAdapter, type HttpAdapter, type HttpAdapterError } from '@jambudipa/spider';

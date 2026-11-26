@@ -28,7 +28,6 @@ semantics.
 | --- | --- | --- | --- | --- |
 | 5 | High | `src/lib/Spider/Spider.service.ts`; `src/lib/Middleware/SpiderMiddleware.ts` | `SpiderService` never runs `MiddlewareManager`, and `makeSpiderConfig` has no `middleware` option. | The middleware system has no effect on a crawl; callers must run the pipeline themselves. |
 | 6 | Medium | `src/lib/Robots/Robots.service.ts:410`, `:446` | `checkUrl` calls `parseRobotsTxt` without a user agent, so only the `User-agent: *` group is read. | A `robots.txt` group written for the spider's own user agent is ignored — both its extra `Disallow`s and its `Allow`s. |
-| 7 | Medium | `src/lib/Spider/Spider.service.ts:2382` | `Fiber.join(f).pipe(Effect.catchCause(() => Effect.void))` discards a worker's whole cause. Since Effect 4.0, `Effect.retry` does not retry a cause that mixes a typed fetch failure with a defect, and `Effect.catch` does not map it to a `CrawlResultError`. | A defect inside an `HttpAdapter` (for example in a finalizer) ends the worker with no result, event or log. Pure defects behaved like this on `rc.112` too. **Needs a decision:** map such causes to `CrawlResultError` with `kind: 'other'`? |
 | 8 | Medium | `src/lib/Scheduler/SpiderScheduler.service.ts:431–434` | `SpiderSchedulerService.layer` is built with `Layer.provide(SpiderConfig.layer)`, the default config. | A caller's `SpiderConfig` (URL normalisation settings) does not reach the scheduler. |
 | 10 | Low | `src/lib/Scheduler/SpiderScheduler.service.ts` | The live queue is FIFO; `PriorityRequest.priority` is used only to sort a restored queue. | Priorities set on enqueue have no effect. |
 
@@ -67,6 +66,7 @@ semantics.
 
 | Location | Defect | Commit |
 | --- | --- | --- |
+| `src/lib/Spider/Spider.service.ts:2382` | #7: A cause that mixed a typed fetch failure with a defect, or a pure defect, ended the worker with no result. The fetch now maps it to `CrawlResultError` with `kind: 'other'`. Regression test added. | `main` |
 | `src/lib/Spider/Spider.service.ts:883` | #11: `crawl` resolved to `{ completed: true }` only; it now also returns `totalDomains` and `totalPages`. Regression test added. | `main` |
 | `src/lib/Spider/Spider.service.ts:505` | #14: `SpiderStoppedEvent.totalPages` was hard-coded to `0`. Regression test added. | `main` |
 | `src/lib/Spider/Spider.service.ts:2111` | #15: `DomainComplete.pagesScraped` and `SpiderComplete.details.totalPages` counted every URL accepted for crawling, including URLs that robots.txt refused. Regression test added. | `main` |

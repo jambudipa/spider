@@ -117,9 +117,12 @@ describe('SPIDER_DEFAULTS', () => {
     expect(SPIDER_DEFAULTS.MEMORY_THRESHOLD_BYTES).toBe(1024 * 1024 * 1024);
     expect(SPIDER_DEFAULTS.QUEUE_SIZE_THRESHOLD).toBe(10_000);
     expect(SPIDER_DEFAULTS.TASK_ACQUISITION_TIMEOUT).toBe('10 seconds');
-    expect(SPIDER_DEFAULTS.FETCH_TIMEOUT).toBe('45 seconds');
-    expect(SPIDER_DEFAULTS.FETCH_RETRY_COUNT).toBe(2);
     expect(SPIDER_DEFAULTS.FAILURE_DETECTOR_INTERVAL).toBe('30 seconds');
+  });
+
+  it('should hold no fetch defaults that the crawl does not read (docs/bugs.md #18)', () => {
+    expect(SPIDER_DEFAULTS).not.toHaveProperty('FETCH_TIMEOUT');
+    expect(SPIDER_DEFAULTS).not.toHaveProperty('FETCH_RETRY_COUNT');
   });
 });
 

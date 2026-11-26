@@ -784,8 +784,6 @@ A frozen object of operational thresholds and intervals.
 | `MEMORY_THRESHOLD_BYTES` | `1073741824` (1 GiB) | Memory use above which the spider logs warnings. |
 | `QUEUE_SIZE_THRESHOLD` | `10_000` | Queue size above which the spider logs warnings. |
 | `TASK_ACQUISITION_TIMEOUT` | `'10 seconds'` | Timeout for taking a task from the queue. |
-| `FETCH_TIMEOUT` | `'45 seconds'` | Timeout for a page fetch. |
-| `FETCH_RETRY_COUNT` | `2` | Retry attempts for a fetch. |
 | `FAILURE_DETECTOR_INTERVAL` | `'30 seconds'` | Interval for domain failure checks. |
 
 The string values are literal types (`as const`).

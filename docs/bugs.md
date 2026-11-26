@@ -39,7 +39,6 @@ semantics.
 | --- | --- | --- | --- | --- |
 | 16 | Low | `src/lib/Config/SpiderConfig.service.ts` | `followRedirects`, `respectNoFollow`, `maxConcurrentRequests`, `maxRequestsPerSecondPerDomain` (and their accessors) | Accepted and validated, but nothing outside `SpiderConfig` reads them. |
 | 17 | Low | `src/lib/Spider/Spider.service.ts:257`, `:259` | `useEnhancedExtraction`, `replaceBasicExtraction` | The crawl always extracts links with `linkExtractorConfig`. |
-| 18 | Low | `src/lib/Spider/Spider.defaults.ts:48`, `:51` | `FETCH_TIMEOUT` (45 s), `FETCH_RETRY_COUNT` (2) | The fetch uses 30 s plus a 10 s body read, and `fetchRetry.maxAttempts` (3). |
 | 19 | Low | `src/lib/Middleware/SpiderMiddleware.ts` (`RateLimitMiddleware.create`) | `maxConcurrentRequests` | Only the per-domain per-second limit and the optional delay apply. |
 | 20 | Low | `src/lib/Config/SpiderConfig.service.ts:1522` (`getSkipFileExtensions`) | — | Returns the legacy `skipFileExtensions` list or `[]`, not the list the filter applies. |
 
@@ -59,6 +58,7 @@ semantics.
 
 | Location | Defect | Commit |
 | --- | --- | --- |
+| `src/lib/Spider/Spider.defaults.ts:48`, `:51` | #18: `SPIDER_DEFAULTS.FETCH_TIMEOUT` and `FETCH_RETRY_COUNT` were never read; both are removed. Regression test added. | `main` |
 | `src/lib/api-facades.ts:68` | #23: `ISpider` declared a `getVisitedUrls` that `SpiderService` lacks, and typed `crawl`'s error as `Error`. The facade now matches the service. Compile-time regression test added. | `main` |
 | `src/lib/api-facades.ts:232` | #22: `IMiddlewareManager.processException` was typed `SpiderResponse | null`; it is now `Option<SpiderResponse>`, as the service returns. Compile-time regression test added. | `main` |
 | `src/lib/Middleware/SpiderMiddleware.ts:161` (`MiddlewareManager.processException`) | #21: `MiddlewareManager.processException` let each hook's result replace the previous one, so a later recovery was lost. The chain now stops at the first recovery. Regression test added. | `main` |

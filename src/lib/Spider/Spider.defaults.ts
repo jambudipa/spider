@@ -41,15 +41,6 @@ export const SPIDER_DEFAULTS = Object.freeze({
   /** Timeout for task acquisition from queue */
   TASK_ACQUISITION_TIMEOUT: '10 seconds' as const,
 
-  /**
-   * Not read by the crawl. A page fetch uses a 30 s request timeout in
-   * `ScraperService` plus a 10 s body-read timeout in the default adapter.
-   */
-  FETCH_TIMEOUT: '45 seconds' as const,
-
-  /** Not read by the crawl. Fetch retries follow `fetchRetry.maxAttempts` (default 3). */
-  FETCH_RETRY_COUNT: 2,
-
   /** Interval for domain failure detection checks */
   FAILURE_DETECTOR_INTERVAL: '30 seconds' as const,
 });

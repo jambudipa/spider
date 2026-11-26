@@ -43,11 +43,11 @@ semantics.
 
 | # | Location | Behaviour |
 | --- | --- | --- |
-| 24 | `SpiderService.layer` composition | A `Logger.layer` placed inside `SpiderService.layer`'s `Layer.provide` does not reach crawl logs; it must be provided at the outermost `Effect.provide`. |
 
 ## Fixed
 
 | Location | Defect | Commit |
+| `SpiderService.layer` composition | #24: closed without a code change. A `Logger.layer` inside `SpiderService.layer`'s `Layer.provide` cannot reach crawl logs: in Effect v4 the logger is a fiber reference read when the crawl runs, not when the layer is built. Capturing it at build time would override a logger provided at the outermost `Effect.provide`, the documented pattern. A test now pins that pattern. | `main` |
 | --- | --- | --- |
 | `src/lib/Spider/Spider.service.ts`; `src/lib/Middleware/SpiderMiddleware.ts` | #5: `SpiderService` never ran `MiddlewareManager`, and `makeSpiderConfig` had no `middleware` option. The crawl now runs `SpiderConfig.middleware` around every fetch. Regression test added. | `main` |
 | `src/lib/Spider/Spider.service.ts:2485–2660` (`resume`) | #1: `resume` ignored `stateKey` and `persistence`, read the scheduler, and looked for a `pendingUrls` field, so it never crawled. It now loads the state through `persistence` and crawls its `pendingRequests`. Regression test added. | `main` |

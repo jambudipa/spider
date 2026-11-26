@@ -7,7 +7,7 @@
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { Deferred, Effect, Fiber, Layer, Option, Ref, Sink } from 'effect';
+import { Deferred, Effect, Fiber, Layer, Logger, Option, Ref, References, Sink } from 'effect';
 import { SpiderService } from '../../../lib/Spider/Spider.service.js';
 import type {
   CrawlResult,
@@ -371,5 +371,39 @@ describe('crawl regressions (docs/bugs.md)', () => {
     );
     expect(titles).toEqual({ '/': 'from middleware', '/fail': 'recovered' });
     expect(seenHeaders.filter((h) => h === 'on').length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('should send crawl logs to a logger provided outside SpiderService.layer (bug 24)', async () => {
+    serveSite({ '/': page('home') });
+    const messages: string[] = [];
+    const logger = Logger.make(({ message }) => {
+      messages.push(Array.isArray(message) ? message.join(' ') : String(message));
+    });
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const spider = yield* SpiderService;
+        return yield* spider.crawl('https://bug24.test/', Sink.drain);
+      }).pipe(
+        Effect.provide(
+          SpiderService.layer.pipe(
+            Layer.provide(
+              Layer.mergeAll(
+                SpiderConfig.layerWith(
+                  makeSpiderConfig({ ignoreRobotsTxt: true, requestDelayMs: 0, maxConcurrentWorkers: 1 })
+                ),
+                Layer.succeed(SpiderEventSink, { emit: () => Effect.void })
+              )
+            )
+          )
+        ),
+        Effect.provide(
+          Layer.mergeAll(
+            Logger.layer([logger]),
+            Layer.succeed(References.MinimumLogLevel, 'Debug')
+          )
+        )
+      )
+    );
+    expect(messages.length).toBeGreaterThan(0);
   });
 });

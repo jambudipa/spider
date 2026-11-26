@@ -194,13 +194,13 @@ export class MiddlewareManager extends Context.Service<MiddlewareManager>()(
  * Provides rate limiting functionality for respectful crawling.
  *
  * Applies a per-domain requests-per-second limit and an optional fixed delay
- * before each request. `maxConcurrentRequests` is accepted but not read.
+ * before each request. It cannot cap concurrency: `processRequest` has no
+ * matching release. Use `maxConcurrentWorkers` and `concurrency` for that.
  *
  * @example
  * ```typescript
  * const rateLimiter = yield* RateLimitMiddleware;
  * const middleware = rateLimiter.create({
- *   maxConcurrentRequests: 5,
  *   maxRequestsPerSecondPerDomain: 2,
  *   requestDelayMs: 250
  * });
@@ -219,7 +219,6 @@ export class RateLimitMiddleware extends Context.Service<RateLimitMiddleware>()(
 
       return {
         create: (config: {
-          maxConcurrentRequests: number;
           maxRequestsPerSecondPerDomain: number;
           requestDelayMs?: number;
         }): SpiderMiddleware => ({

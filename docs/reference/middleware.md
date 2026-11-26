@@ -273,7 +273,6 @@ An Effect service whose `create` method builds a request-only middleware. Servic
 -->
 ```ts
 create(config: {
-  maxConcurrentRequests: number;
   maxRequestsPerSecondPerDomain: number;
   requestDelayMs?: number;
 }): SpiderMiddleware;
@@ -281,7 +280,6 @@ create(config: {
 
 | Parameter | Type | Required | Default | Contract |
 | --- | --- | --- | --- | --- |
-| `maxConcurrentRequests` | `number` | Yes | None | Accepted, but the middleware does not read it. |
 | `maxRequestsPerSecondPerDomain` | `number` | Yes | None | Maximum requests for one hostname in a one-second window. When the count reaches this value, the middleware sleeps until the window ends, then starts a new window. |
 | `requestDelayMs` | `number` | No | None | Milliseconds to sleep before each request. `0` or absent means no fixed delay. |
 
@@ -296,7 +294,6 @@ import { RateLimitMiddleware } from '@jambudipa/spider';
 const rateLimit = Effect.gen(function* () {
   const rateLimiter = yield* RateLimitMiddleware;
   return rateLimiter.create({
-    maxConcurrentRequests: 5,
     maxRequestsPerSecondPerDomain: 2,
     requestDelayMs: 250,
   });

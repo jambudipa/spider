@@ -233,8 +233,7 @@ export interface IMiddlewareManager {
  * Rate limiting middleware service interface.
  *
  * Provides rate limiting for respectful crawling: a per-domain
- * requests-per-second limit and an optional fixed delay. `maxConcurrentRequests`
- * is not read.
+ * requests-per-second limit and an optional fixed delay.
  *
  * @group Middleware
  * @public
@@ -250,14 +249,12 @@ export interface IRateLimitMiddleware {
    * ```typescript
    * const rateLimiter = yield* RateLimitMiddleware;
    * const middleware = rateLimiter.create({
-   *   maxConcurrentRequests: 5,
    *   maxRequestsPerSecondPerDomain: 2,
    *   requestDelayMs: 250
    * });
    * ```
    */
   create(_config: {
-    maxConcurrentRequests: number;
     maxRequestsPerSecondPerDomain: number;
     requestDelayMs?: number;
   }): SpiderMiddleware;

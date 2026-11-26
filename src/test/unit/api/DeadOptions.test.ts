@@ -6,6 +6,7 @@
 
 import { describe, expect, it } from 'vitest';
 import type { SpiderLinkExtractionOptions } from '../../../lib/Spider/Spider.service.js';
+import type { IRateLimitMiddleware } from '../../../lib/api-facades.js';
 
 describe('removed options', () => {
   it('should reject crawl options that the crawl does not read (bug 17)', () => {
@@ -18,5 +19,14 @@ describe('removed options', () => {
       replaceBasicExtraction: false,
     };
     expect([options, replace]).toHaveLength(2);
+  });
+
+  it('should reject a concurrency limit that RateLimitMiddleware cannot enforce (bug 19)', () => {
+    const config: Parameters<IRateLimitMiddleware['create']>[0] = {
+      maxRequestsPerSecondPerDomain: 2,
+      // @ts-expect-error -- removed: processRequest has no matching release
+      maxConcurrentRequests: 5,
+    };
+    expect(config.maxRequestsPerSecondPerDomain).toBe(2);
   });
 });

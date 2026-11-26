@@ -59,7 +59,9 @@ fetchAndParse: (
   url: string,
   depth?: number,
   userAgent?: string,
-  httpAdapter?: HttpAdapter | HttpAdapterSelector
+  httpAdapter?: HttpAdapter | HttpAdapterSelector,
+  followRedirects?: boolean,
+  requestHeaders?: Readonly<Record<string, string>>
 ) => Effect.Effect<
   { pageData: PageData; finalUrl: string },
   NetworkError | ResponseError | ContentTypeError | RequestAbortError | Schema.SchemaError,
@@ -73,6 +75,8 @@ fetchAndParse: (
 | `depth` | `number` | No | `0` | Copied to `pageData.depth`. |
 | `userAgent` | `string` | No | `'JambudipaSpider/1.0'` | Sent as the request's user agent. |
 | `httpAdapter` | `HttpAdapter \| HttpAdapterSelector` | No | `defaultUndiciAdapter` | The fetcher, or a function that picks one for each request. See the [HTTP adapter reference](./http-adapter.md). |
+| `followRedirects` | `boolean` | No | `true` | Sent as `request.followRedirects`. When `false`, the default adapter returns a 3xx response as the page. |
+| `requestHeaders` | `Readonly<Record<string, string>>` | No | — | Extra request headers, such as the headers that middleware sets. The `userAgent` value still wins. |
 
 The method sends the adapter a request with `timeoutMs: 30000` and a random
 `requestId`. The adapter owns the timeout. After the response arrives, the method:

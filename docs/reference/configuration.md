@@ -1,124 +1,333 @@
-# Configuration Reference
+---
+title: Configuration
+doc-type: reference
+sources: [src/lib/Config/SpiderConfig.service.ts, src/lib/Spider/Spider.defaults.ts]
+---
 
-This reference covers all configuration options available in the Spider library.
+# Configuration
+
+> **TL;DR:** `makeSpiderConfig(options)` merges your overrides into the spider defaults,
+> validates them, and returns a `SpiderConfigService`. Provide it to `SpiderService` with
+> `SpiderConfig.layerWith(options)`, or use `SpiderConfig.layer` for the defaults. This page
+> lists every option, its default, its validation rule, and every supporting type, default
+> value, and helper that the configuration module exports.
+
+## Imports
+
+| Import path | Exports |
+| --- | --- |
+| `@jambudipa/spider` | Values: `SpiderConfig`, `makeSpiderConfig`, `buildFetchRetrySchedule`, `resolveUserAgent`, `defaultDomainEquivalence`, `defaultFetchRetry`, `defaultDomainRetry`, `defaultCrossDomainRedirects` |
+| `@jambudipa/spider` (type-only) | `SpiderConfigOptions`, `SpiderConfigService`, `FileExtensionFilters`, `TechnicalFilters`, `DomainEquivalenceConfig`, `FetchRetryConfig`, `RetryableErrorKind`, `DomainRetryConfig`, `DomainRetryPredicate`, `DomainRetryPassOverrides`, `DomainCompleteReason`, `CrossDomainRedirectConfig`, `UserAgentStrategy`, `StopMode`, `ResolvedStopMode` |
+
+## Summary
+
+| Export | Kind | Purpose |
+| --- | --- | --- |
+| [`makeSpiderConfig`](#makespiderconfig) | function | Build and validate a configuration |
+| [`SpiderConfig`](#spiderconfig) | service tag and layers | Provide the configuration to Effect programs |
+| [`SpiderConfigService`](#spiderconfigservice) | interface | The accessor methods that the spider reads |
+| [`SpiderConfigOptions`](#spiderconfigoptions) | interface | Every option and its default |
+| [`FileExtensionFilters`](#fileextensionfilters) | interface | File-extension categories to skip |
+| [`TechnicalFilters`](#technicalfilters) | interface | Scheme, length, and malformed-URL checks |
+| [`DomainEquivalenceConfig`](#domainequivalenceconfig) / [`defaultDomainEquivalence`](#defaultdomainequivalence) | interface / value | Hostname comparison rules |
+| [`FetchRetryConfig`](#fetchretryconfig) / [`defaultFetchRetry`](#defaultfetchretry) | interface / value | Per-fetch retry policy |
+| [`RetryableErrorKind`](#retryableerrorkind) | type | Error kinds that a retry policy can name |
+| [`buildFetchRetrySchedule`](#buildfetchretryschedule) | function | The `Schedule` built from a `FetchRetryConfig` |
+| [`DomainRetryConfig`](#domainretryconfig) / [`defaultDomainRetry`](#defaultdomainretry) | interface / value | Multi-pass retry of whole domains |
+| [`DomainRetryPredicate`](#domainretrypredicate) | interface | Which domain outcomes a retry pass repeats |
+| [`DomainRetryPassOverrides`](#domainretrypassoverrides) | interface | Settings that apply to retry passes only |
+| [`DomainCompleteReason`](#domaincompletereason) | type | Why a domain finished a pass |
+| [`CrossDomainRedirectConfig`](#crossdomainredirectconfig) / [`defaultCrossDomainRedirects`](#defaultcrossdomainredirects) | interface / value | Start-URL redirects to another host |
+| [`UserAgentStrategy`](#useragentstrategy) | type | Static, rotating, or custom user agents |
+| [`resolveUserAgent`](#resolveuseragent) | function | Pick the user agent for one domain |
+| [`StopMode`](#stopmode) / [`ResolvedStopMode`](#resolvedstopmode) | type / interface | Drain or interrupt when a stop condition fires |
+
+## makeSpiderConfig
+
+Builds a complete configuration from caller overrides and the spider defaults, validates
+it, and returns a `SpiderConfigService`.
+
+```ts
+const makeSpiderConfig: (
+  options?: Partial<SpiderConfigOptions>
+) => SpiderConfigService
+```
+
+| Parameter | Type | Required | Default | Contract |
+| --- | --- | --- | --- | --- |
+| `options` | `Partial<SpiderConfigOptions>` | No | `{}` | Overrides. Omitted keys take the defaults listed under [`SpiderConfigOptions`](#spiderconfigoptions). |
+
+**Merge rules:**
+
+- Top-level keys replace the default value wholesale.
+- `fileExtensionFilters` and `technicalFilters` merge field by field into their defaults.
+- `fetchRetry`, `domainRetry`, `domainEquivalence`, and `crossDomainRedirects` do not merge.
+  When you set one, you supply the whole object.
+
+**Returns:** a `SpiderConfigService`. Every accessor returns an `Effect` that cannot fail.
+
+**Failures:** the function throws `ConfigError` synchronously. It does not return a failed
+`Effect`. Call it at the configuration boundary, before the Effect program runs. Each
+`ConfigError` carries `field`, `value`, and `reason`.
+
+| `field` | Rejected when |
+| --- | --- |
+| `fetchRetry.maxAttempts` | not an integer, or less than 1 |
+| `domainRetry.maxPasses` | not an integer, or less than 1 |
+| `domainRetry.maxPasses` | less than 2 while `domainRetry.enabled` is `true` |
+| `domainRetry.backoffMs` | not a finite number, or less than 0 |
+| `domainRetry.retryOn.reasons` | not an array, or empty |
+| `domainRetry.retryOn.maxPagesAttempted` | not a number, `NaN`, or less than 0 (`Infinity` is accepted) |
+| `domainRetry.passOverrides.fetchRetry.maxAttempts` | set, and not an integer of at least 1 |
+| `domainRetry.passOverrides.fetchRetry.baseBackoffMs` | set, and not a finite number of at least 0 |
+| `staleWorkerThresholdMs` | set, and not an integer from 1 to 2 147 483 647 |
+| `staleWorkerCheckIntervalMs` | set, and not an integer from 1 to 2 147 483 647 |
+| `workerHeartbeatMode` | set, and not `'per-iteration'` or `'per-attempt'` |
+| `resultChannelCapacity` | present as a key (including an explicit `null` or `undefined`), and not `'unbounded'` or an integer from 1 to 1 000 000 |
+
+No other option is validated at construction.
+
+```ts
+import { ConfigError, makeSpiderConfig } from '@jambudipa/spider'
+
+try {
+  makeSpiderConfig({
+    fetchRetry: { maxAttempts: 0, baseBackoffMs: 1000, retryOn: ['timeout'] },
+  })
+} catch (error) {
+  if (error instanceof ConfigError) {
+    console.error(`${error.field}: ${error.reason}`)
+  }
+}
+```
+
+## SpiderConfig
+
+The service tag through which `SpiderService` and other services read the configuration.
+Its key is `'@jambudipa/spiderConfig'`, and its service shape is
+[`SpiderConfigService`](#spiderconfigservice).
+
+```ts
+class SpiderConfig extends Context.Service<SpiderConfig, SpiderConfigService>() {
+  static readonly make: Effect.Effect<SpiderConfigService>
+  static readonly layer: Layer.Layer<SpiderConfig>
+  static layerWith: (
+    config: Partial<SpiderConfigOptions> | SpiderConfigService
+  ) => Layer.Layer<SpiderConfig>
+}
+```
+
+| Member | Contract |
+| --- | --- |
+| `make` | Builds `makeSpiderConfig({})`, the default configuration. |
+| `layer` | Provides the default configuration. |
+| `layerWith(config)` | Provides a custom configuration. A value with a `getOptions` member is used as a ready `SpiderConfigService`. Any other value passes to `makeSpiderConfig`. |
+
+**Failures:** `layerWith` calls `makeSpiderConfig` when you call `layerWith`, not when the
+layer is built. An invalid option therefore throws `ConfigError` at that call.
+
+```ts
+import { SpiderConfig, SpiderEventSinkNoop, SpiderService } from '@jambudipa/spider'
+import { Layer } from 'effect'
+
+const SpiderLive = SpiderService.layer.pipe(
+  Layer.provide(
+    Layer.mergeAll(
+      SpiderConfig.layerWith({ maxPages: 20, maxDepth: 2 }),
+      SpiderEventSinkNoop,
+    ),
+  ),
+)
+```
+
+## SpiderConfigService
+
+The service shape that `makeSpiderConfig` returns and `SpiderConfig` provides. Every
+method returns an `Effect` with no error and no requirements.
+
+| Method | Returns | Contract |
+| --- | --- | --- |
+| `getOptions()` | `SpiderConfigOptions` | The merged options. Optional nested objects that you omitted stay `undefined` here; the dedicated getters apply their defaults. |
+| `shouldFollowUrl(url, fromUrl?, restrictToStartingDomain?)` | `{ follow: boolean; reason?: string }` | Applies the URL rules listed under [URL rule order](#url-rule-order). `reason` is set when `follow` is `false`. |
+| `getUserAgent()` | `string` | The `userAgent` option. It ignores `userAgentStrategy`. |
+| `getRequestDelay()` | `number` | `requestDelayMs`. |
+| `getMaxRobotsCrawlDelay()` | `number` | `maxRobotsCrawlDelayMs`. |
+| `shouldIgnoreRobotsTxt()` | `boolean` | `ignoreRobotsTxt`. |
+| `getMaxConcurrentWorkers()` | `number` | `maxConcurrentWorkers`. |
+| `getMaxDepth()` | `number \| undefined` | `maxDepth`. |
+| `getMaxPages()` | `number \| undefined` | `maxPages`. |
+| `shouldFollowRedirects()` | `boolean` | `followRedirects`. |
+| `shouldRespectNoFollow()` | `boolean` | `respectNoFollow`. |
+| `getSkipFileExtensions()` | `string[]` | The `skipFileExtensions` option, or `[]`. It does not return the list derived from `fileExtensionFilters`. |
+| `getMaxConcurrentRequests()` | `number` | `maxConcurrentRequests`. |
+| `getMaxRequestsPerSecondPerDomain()` | `number` | `maxRequestsPerSecondPerDomain`. |
+| `shouldNormalizeUrlsForDeduplication()` | `boolean` | `normalizeUrlsForDeduplication`. |
+| `getConcurrency()` | `number \| 'unbounded' \| 'inherit'` | `concurrency`. |
+| `getResultChannelCapacity()` | `number \| 'unbounded'` | `resultChannelCapacity`. |
+| `isResumabilityEnabled()` | `boolean` | `enableResumability`. |
+| `getFetchRetry()` | `FetchRetryConfig` | `fetchRetry`, or `defaultFetchRetry`. |
+| `getDomainRetry()` | `DomainRetryConfig` | `domainRetry`, or `defaultDomainRetry`. |
+| `getDomainEquivalence()` | `DomainEquivalenceConfig` | `domainEquivalence`, or `defaultDomainEquivalence`. |
+| `getCrossDomainRedirects()` | `CrossDomainRedirectConfig` | `crossDomainRedirects`, or `defaultCrossDomainRedirects`. |
+| `getStopMode()` | `ResolvedStopMode` | `stopMode` with its defaults applied. |
+| `getStaleWorkerThreshold()` | `number` | `staleWorkerThresholdMs`, or `300_000`. |
+| `getWorkerHeartbeatMode()` | `'per-iteration' \| 'per-attempt'` | `workerHeartbeatMode`, or `'per-iteration'`. |
+| `getStaleWorkerCheckInterval()` | `number` | `staleWorkerCheckIntervalMs`, or `15_000`. |
+| `getHttpAdapter()` | `HttpAdapter \| HttpAdapterSelector \| undefined` | `httpAdapter`. `undefined` means the spider uses `defaultUndiciAdapter`. |
+
+```ts
+import { SpiderConfig } from '@jambudipa/spider'
+import { Effect } from 'effect'
+
+const program = Effect.gen(function* () {
+  const config = yield* SpiderConfig
+  const verdict = yield* config.shouldFollowUrl('https://example.com/report.zip')
+  console.log(verdict) // { follow: false, reason: 'Filtered archive file extension' }
+})
+
+Effect.runPromise(program.pipe(Effect.provide(SpiderConfig.layer)))
+```
+
+### URL rule order
+
+`shouldFollowUrl` checks the rules in this order and returns at the first refusal:
+
+1. **Starting domain.** When `restrictToStartingDomain` is a parseable URL, the hostname must
+   match it under [`domainEquivalence`](#domainequivalenceconfig). The protocol must be in
+   `allowedProtocols`. Under `protocolHandling: 'strict'`, the protocol must also equal the
+   starting URL's protocol.
+2. **Length.** When `technicalFilters.filterLongUrls` is `true`, the URL must not be longer
+   than `technicalFilters.maxUrlLength`.
+3. **Scheme.** When `technicalFilters.filterUnsupportedSchemes` is `true`, the protocol must be
+   in `allowedProtocols`.
+4. **Allowlist.** When `allowedDomains` is non-empty, the hostname must equal an entry or end
+   with `.` plus an entry.
+5. **Blocklist.** When `blockedDomains` is non-empty, the hostname must not equal an entry or
+   end with `.` plus an entry.
+6. **Custom filters.** The URL must not match any pattern in `customUrlFilters`.
+7. **Fragment.** When `fromUrl` is given, a URL with a fragment and the same host, path, and
+   query as `fromUrl` is refused.
+8. **Extension.** The lower-cased path must not end with a skipped extension.
+
+A URL that cannot be parsed is refused with `Malformed URL: …` when
+`technicalFilters.filterMalformedUrls` is `true`. Otherwise it is followed.
 
 ## SpiderConfigOptions
 
-Main configuration options passed to `makeSpiderConfig()`.
+The full option set. `makeSpiderConfig` accepts `Partial<SpiderConfigOptions>`, so every key
+is optional at the call site.
 
-```typescript
-interface SpiderConfigOptions {
-  // Core
-  readonly ignoreRobotsTxt: boolean;
-  readonly maxConcurrentWorkers: number;
-  readonly concurrency: number | 'unbounded' | 'inherit';
-  readonly resultChannelCapacity: number | 'unbounded';
-  readonly requestDelayMs: number;
-  readonly maxRobotsCrawlDelayMs: number;
-  readonly userAgent: string;
-  readonly maxDepth?: number;
-  readonly maxPages?: number;
+### Crawl scope
 
-  // Domain / URL filters
-  readonly allowedDomains?: string[];
-  readonly blockedDomains?: string[];
-  readonly allowedProtocols: string[];
-  readonly followRedirects: boolean;
-  readonly respectNoFollow: boolean;
-  readonly fileExtensionFilters?: FileExtensionFilters;
-  readonly technicalFilters?: TechnicalFilters;
-  readonly skipFileExtensions?: string[];
-  readonly customUrlFilters?: RegExp[];
-  readonly normalizeUrlsForDeduplication: boolean;
+| Option | Type | Default | Contract |
+| --- | --- | --- | --- |
+| `maxDepth` | `number` | unset (unlimited) | Link hops from a start URL. Links on a page are queued only while the page's depth is below `maxDepth`. `0` is treated as unset. |
+| `maxPages` | `number` | unset (unlimited) | Page cap for each domain. With [`domainRetry`](#domainretryconfig), each pass gets the full cap. `0` is treated as unset. |
+| `allowedDomains` | `string[]` | unset | When non-empty, only these hostnames and their subdomains are followed. |
+| `blockedDomains` | `string[]` | unset | These hostnames and their subdomains are never followed. |
+| `allowedProtocols` | `string[]` | `['http:', 'https:', 'file:', 'ftp:']` | Permitted URL protocols, with the trailing colon. |
+| `customUrlFilters` | `RegExp[]` | unset | A URL that matches any pattern is not followed. |
+| `fileExtensionFilters` | [`FileExtensionFilters`](#fileextensionfilters) | every category `true` | File-extension categories to skip. Merges field by field. |
+| `skipFileExtensions` | `string[]` | unset | Explicit extensions to skip, such as `'.pdf'`. When set, it replaces `fileExtensionFilters` completely. |
+| `technicalFilters` | [`TechnicalFilters`](#technicalfilters) | every check on, `maxUrlLength: 2083` | Scheme, length, and malformed-URL checks. Merges field by field. |
+| `domainEquivalence` | [`DomainEquivalenceConfig`](#domainequivalenceconfig) | `defaultDomainEquivalence` | How hostnames compare against the starting domain. |
+| `crossDomainRedirects` | [`CrossDomainRedirectConfig`](#crossdomainredirectconfig) | `defaultCrossDomainRedirects` | Whether a start URL that redirects to another host moves the domain restriction. |
+| `normalizeUrlsForDeduplication` | `boolean` | `true` | Normalise URLs before the duplicate check: remove trailing slashes, fragments, and default ports, and sort query parameters. |
+| `ignoreRobotsTxt` | `boolean` | `false` | Skip all `robots.txt` checks. See [robots](./robots.md). |
+| `respectNoFollow` | `boolean` | `true` | Stored and returned by `shouldRespectNoFollow()`. `SpiderService` does not read it. |
+| `followRedirects` | `boolean` | `true` | Stored and returned by `shouldFollowRedirects()`. `SpiderService` does not read it; the default adapter always follows redirects. |
 
-  // Performance
-  readonly maxConcurrentRequests: number;
-  readonly maxRequestsPerSecondPerDomain: number;
+### Rate and concurrency
 
-  // Resumability
-  readonly enableResumability: boolean;
+| Option | Type | Default | Contract |
+| --- | --- | --- | --- |
+| `maxConcurrentWorkers` | `number` | `5` | Worker fibres started for each domain. |
+| `concurrency` | `number \| 'unbounded' \| 'inherit'` | `4` | How many start URLs (domains) crawl at once. |
+| `requestDelayMs` | `number` | `1000` | Sleep in milliseconds before each fetch. |
+| `maxRobotsCrawlDelayMs` | `number` | `2000` | Upper bound in milliseconds on a `robots.txt` `Crawl-delay`. A longer published delay is capped to this value. |
+| `resultChannelCapacity` | `number \| 'unbounded'` | `'unbounded'` | Buffered `CrawlResult` slots between workers and your sink. A number from 1 to 1 000 000 makes workers wait when the buffer is full. See [backpressure](../how-to/backpressure.md). |
+| `maxConcurrentRequests` | `number` | `10` | Stored and returned by `getMaxConcurrentRequests()`. `SpiderService` does not read it. |
+| `maxRequestsPerSecondPerDomain` | `number` | `2` | Stored and returned by `getMaxRequestsPerSecondPerDomain()`. `SpiderService` does not read it. For rate limiting, see [middleware](./middleware.md). |
 
-  // Advanced (v0.8+/v0.9+)
-  readonly domainEquivalence?: DomainEquivalenceConfig;
-  readonly fetchRetry?: FetchRetryConfig;
-  readonly crossDomainRedirects?: CrossDomainRedirectConfig;
-  readonly userAgentStrategy?: UserAgentStrategy;
+### Requests
 
-  // Stop behaviour (v0.10+)
-  readonly stopMode?: StopMode;
+| Option | Type | Default | Contract |
+| --- | --- | --- | --- |
+| `userAgent` | `string` | `'JambudipaSpider/1.0'` | User agent for every request when `userAgentStrategy` is unset. |
+| `userAgentStrategy` | [`UserAgentStrategy`](#useragentstrategy) | unset | When set, it replaces `userAgent`. Unset is the same as `{ kind: 'static', userAgent }`. |
+| `fetchRetry` | [`FetchRetryConfig`](#fetchretryconfig) | `defaultFetchRetry` | Retry policy for each page fetch. |
+| `httpAdapter` | `HttpAdapter \| HttpAdapterSelector` | unset | The fetcher for every page, or a function that picks one for each request. Unset uses `defaultUndiciAdapter`. See [HTTP adapter](./http-adapter.md). |
 
-  // Pluggable HTTP fetcher (v0.11+)
-  readonly httpAdapter?: HttpAdapter | HttpAdapterSelector;
+### Retry, stop, and resumption
 
-  // Worker heartbeat & long fetches (v0.12+)
-  readonly staleWorkerThresholdMs?: number;
-  readonly staleWorkerCheckIntervalMs?: number;
-  readonly workerHeartbeatMode?: 'per-iteration' | 'per-attempt';
+| Option | Type | Default | Contract |
+| --- | --- | --- | --- |
+| `domainRetry` | [`DomainRetryConfig`](#domainretryconfig) | `defaultDomainRetry` (disabled) | Re-run domains that failed a pass. |
+| `stopMode` | [`StopMode`](#stopmode) | `'drain'` | What happens to in-flight fetches when a stop condition fires. |
+| `enableResumability` | `boolean` | `false` | Persist crawl state so that `SpiderService.resume` can continue it. See [resumability](./resumability.md). |
 
-  // In-cycle domain-level retry (v0.14+)
-  readonly domainRetry?: DomainRetryConfig;
-}
+### Worker health
+
+| Option | Type | Default | Contract |
+| --- | --- | --- | --- |
+| `staleWorkerThresholdMs` | `number` | `300_000` | A worker with no heartbeat for longer than this is treated as stale. Integer from 1 to 2 147 483 647. |
+| `staleWorkerCheckIntervalMs` | `number` | `15_000` | How often the spider scans for stale workers, in milliseconds. Integer from 1 to 2 147 483 647. |
+| `workerHeartbeatMode` | `'per-iteration' \| 'per-attempt'` | `'per-iteration'` | `'per-iteration'` refreshes the heartbeat once per worker-loop iteration. `'per-attempt'` also refreshes it each time the fetch retry schedule receives a failure, before the backoff delay. |
+
+The spider writes a debug-level log record with `event: 'worker_heartbeat'` for each
+heartbeat. See [worker health](./worker-health.md) and
+[how to tune worker health](../how-to/tune-worker-health.md).
+
+```ts
+import { makeSpiderConfig } from '@jambudipa/spider'
+
+const config = makeSpiderConfig({
+  maxDepth: 3,
+  maxPages: 100,
+  maxConcurrentWorkers: 5,
+  requestDelayMs: 1000,
+  resultChannelCapacity: 50,
+  customUrlFilters: [/\/wp-admin\//i, /\/api\//i],
+  userAgent: 'MyBot/1.0 (+https://example.com/bot)',
+})
 ```
-
-### Core Options
-
-| Option | Type | Default | Description |
-|--------|------|---------|-------------|
-| `ignoreRobotsTxt` | `boolean` | `false` | Skip robots.txt compliance checks |
-| `maxConcurrentWorkers` | `number` | `5` | Worker fibers per domain |
-| `concurrency` | `number \| 'unbounded' \| 'inherit'` | `4` | Inter-domain concurrency |
-| `requestDelayMs` | `number` | `1000` | Courtesy delay between fetches (ms) |
-| `maxRobotsCrawlDelayMs` | `number` | `2000` | Cap on robots.txt `Crawl-delay` (ms) |
-| `userAgent` | `string` | `'JambudipaSpider/1.0'` | Default user agent string |
-| `maxDepth` | `number` | — | Maximum BFS depth; unlimited if omitted |
-| `maxPages` | `number` | — | Hard page cap per domain; unlimited if omitted |
-| `followRedirects` | `boolean` | `true` | Follow HTTP redirects |
-| `respectNoFollow` | `boolean` | `true` | Honour `rel="nofollow"` link attributes |
-| `enableResumability` | `boolean` | `false` | Enable crawl-state persistence |
-| `normalizeUrlsForDeduplication` | `boolean` | `true` | Normalise URLs (strip trailing slashes, sort query params, etc.) before dedup |
-
-### Domain and URL Filters
-
-| Option | Type | Default | Description |
-|--------|------|---------|-------------|
-| `allowedDomains` | `string[]` | — | Restrict crawling to these hostnames |
-| `blockedDomains` | `string[]` | — | Never crawl these hostnames |
-| `allowedProtocols` | `string[]` | `['http:','https:','file:','ftp:']` | Permitted URL schemes |
-| `customUrlFilters` | `RegExp[]` | — | URLs matching any pattern are skipped |
-| `skipFileExtensions` | `string[]` | — | Explicit extension blocklist (overrides `fileExtensionFilters`) |
-
-### Performance
-
-| Option | Type | Default | Description |
-|--------|------|---------|-------------|
-| `maxConcurrentRequests` | `number` | `10` | Total concurrent HTTP requests |
-| `maxRequestsPerSecondPerDomain` | `number` | `2` | Per-domain rate cap |
-| `resultChannelCapacity` | `number \| 'unbounded'` | `'unbounded'` | Buffered `CrawlResult` slots between workers and the sink. Numeric values apply backpressure on workers when the sink lags — see the [backpressure how-to](../how-to/backpressure.md). Validated: positive integer between 1 and 1,000,000. |
-
----
 
 ## FileExtensionFilters
 
-Granular control over which file-extension categories to skip. All categories default to `true` (filtered out).
+Selects the file-extension categories that `shouldFollowUrl` skips. A `true` field skips its
+category. Every field defaults to `true`. A field you omit keeps its default.
 
-```typescript
+```ts
 interface FileExtensionFilters {
-  readonly filterArchives: boolean;        // .zip, .tar, .gz, .rar, …
-  readonly filterImages: boolean;          // .jpg, .png, .gif, .svg, …
-  readonly filterAudio: boolean;           // .mp3, .wav, .ogg, …
-  readonly filterVideo: boolean;           // .mp4, .avi, .mov, …
-  readonly filterOfficeDocuments: boolean; // .pdf, .doc, .xls, .ppt, …
-  readonly filterOther: boolean;           // .exe, .bin, .iso, …
+  readonly filterArchives: boolean
+  readonly filterImages: boolean
+  readonly filterAudio: boolean
+  readonly filterVideo: boolean
+  readonly filterOfficeDocuments: boolean
+  readonly filterOther: boolean
 }
 ```
 
-**Example — allow images, filter everything else:**
+| Field | Extensions |
+| --- | --- |
+| `filterArchives` | `.7z` `.7zip` `.bz2` `.rar` `.tar` `.tar.gz` `.xz` `.zip` |
+| `filterImages` | `.mng` `.pct` `.bmp` `.gif` `.jpg` `.jpeg` `.png` `.pst` `.psp` `.tif` `.tiff` `.ai` `.drw` `.dxf` `.eps` `.ps` `.svg` `.cdr` `.ico` `.webp` |
+| `filterAudio` | `.mp3` `.wma` `.ogg` `.wav` `.ra` `.aac` `.mid` `.au` `.aiff` |
+| `filterVideo` | `.3gp` `.asf` `.asx` `.avi` `.mov` `.mp4` `.mpg` `.qt` `.rm` `.swf` `.wmv` `.m4a` `.m4v` `.flv` `.webm` |
+| `filterOfficeDocuments` | `.xls` `.xlsm` `.xlsx` `.xltm` `.xltx` `.potm` `.potx` `.ppt` `.pptm` `.pptx` `.pps` `.doc` `.docb` `.docm` `.docx` `.dotm` `.dotx` `.odt` `.ods` `.odg` `.odp` |
+| `filterOther` | `.css` `.pdf` `.exe` `.bin` `.rss` `.dmg` `.iso` `.apk` `.jar` `.sh` `.rb` `.js` `.hta` `.bat` `.cpl` `.msi` `.msp` `.py` |
 
-```typescript
-makeSpiderConfig({
+`.pdf` belongs to `filterOther`, not `filterOfficeDocuments`. The match compares the end of
+the lower-cased URL path.
+
+```ts
+import { makeSpiderConfig } from '@jambudipa/spider'
+
+// Follow image URLs; keep every other category filtered.
+const config = makeSpiderConfig({
   fileExtensionFilters: {
     filterArchives: true,
-    filterImages: false, // allow images
+    filterImages: false,
     filterAudio: true,
     filterVideo: true,
     filterOfficeDocuments: true,
@@ -127,127 +336,303 @@ makeSpiderConfig({
 })
 ```
 
----
-
 ## TechnicalFilters
 
-Controls automatic rejection of technically problematic URLs. All options default to `true` (filtered).
+Turns the technical URL checks on or off. A field you omit keeps its default.
 
-```typescript
+```ts
 interface TechnicalFilters {
-  readonly filterUnsupportedSchemes: boolean; // reject mailto:, javascript:, data:, …
-  readonly filterLongUrls: boolean;           // reject URLs over maxUrlLength
-  readonly maxUrlLength: number;              // default 2083 (IE/Scrapy limit)
-  readonly filterMalformedUrls: boolean;      // reject unparseable URLs
+  readonly filterUnsupportedSchemes: boolean
+  readonly filterLongUrls: boolean
+  readonly maxUrlLength: number
+  readonly filterMalformedUrls: boolean
 }
 ```
 
----
+| Field | Default | Contract |
+| --- | --- | --- |
+| `filterUnsupportedSchemes` | `true` | Refuse a URL whose protocol is not in `allowedProtocols`. |
+| `filterLongUrls` | `true` | Refuse a URL longer than `maxUrlLength` characters. |
+| `maxUrlLength` | `2083` | Length limit in characters. |
+| `filterMalformedUrls` | `true` | Refuse a URL that `new URL()` cannot parse. When `false`, such a URL is followed. |
 
-## DomainEquivalenceConfig
+```ts
+import { makeSpiderConfig } from '@jambudipa/spider'
 
-Controls how hostnames are compared when restricting a crawl to its starting domain. Added in v0.8.
-
-```typescript
-interface DomainEquivalenceConfig {
-  readonly wwwHandling: 'ignore' | 'strict';
-  readonly protocolHandling: 'permissive' | 'strict';
-  readonly subdomainHandling: 'ignore' | 'strict';
-}
-```
-
-| Field | Values | Description |
-|-------|--------|-------------|
-| `wwwHandling` | `'ignore'` / `'strict'` | Whether `www.example.com` and `example.com` are treated as the same domain |
-| `protocolHandling` | `'permissive'` / `'strict'` | Whether configured protocols may differ from the starting URL protocol |
-| `subdomainHandling` | `'ignore'` / `'strict'` | Whether `sub.example.com` is considered part of `example.com` |
-
-**Default (`defaultDomainEquivalence`):**
-
-```typescript
-{ wwwHandling: 'ignore', protocolHandling: 'permissive', subdomainHandling: 'strict' }
-```
-
----
-
-## FetchRetryConfig
-
-Retry policy for the page-fetch pipeline. Added in v0.8. `makeSpiderConfig` throws `ConfigError` if `maxAttempts < 1`.
-
-```typescript
-interface FetchRetryConfig {
-  readonly maxAttempts: number;
-  readonly baseBackoffMs: number;
-  readonly retryOn: ReadonlyArray<RetryableErrorKind>;
-}
-
-type RetryableErrorKind = 'timeout' | 'dns' | 'http_4xx' | 'http_429' | 'http_5xx' | 'connection_refused' | 'other';
-```
-
-| Field | Default | Description |
-|-------|---------|-------------|
-| `maxAttempts` | `3` | Total attempts (including the first); must be ≥ 1 |
-| `baseBackoffMs` | `1000` | Initial exponential-backoff delay |
-| `retryOn` | `['timeout','http_5xx','http_429']` | Which error kinds trigger a retry |
-
-**Example:**
-
-```typescript
-makeSpiderConfig({
-  fetchRetry: {
-    maxAttempts: 4,
-    baseBackoffMs: 1000,
-    retryOn: ['timeout', 'http_429', 'http_5xx', 'connection_refused'],
+const config = makeSpiderConfig({
+  technicalFilters: {
+    filterUnsupportedSchemes: true,
+    filterLongUrls: false,
+    maxUrlLength: 2083,
+    filterMalformedUrls: true,
   },
 })
 ```
 
----
+## DomainEquivalenceConfig
 
-## DomainRetryConfig (v0.14+)
+Controls how a link's hostname is compared with the starting domain. Both hostnames are
+lower-cased, lose a trailing dot, and are converted to their punycode form before the
+comparison.
 
-Opt-in **second layer** of retry, above `fetchRetry`. When a domain's start URL exhausts `fetchRetry.maxAttempts` early in the cycle — cold TLS handshake, DNS pressure, a transient burst of network turbulence — `fetchRetry` alone gives up and the domain is permanently lost for the rest of `Spider.crawl()`. `domainRetry` adds an outer multi-pass loop: residual domains matching `retryOn` are collected after pass 0, the spider sleeps `backoffMs`, and the residual set is re-run.
-
-All passes share the same undici connection pool (process-global), robots cache, result channel, and event sink — they run inside the same `Spider.crawl()` invocation, so sockets warmed during pass 0 are available to pass 1. The URL deduplicator is per-pass (fresh `localDeduplicator` per `crawlSingle` invocation) by design, so pass 1 actually re-attempts the start URL that pass 0 failed.
-
-```typescript
-interface DomainRetryConfig {
-  readonly enabled: boolean;
-  readonly maxPasses: number;
-  readonly backoffMs: number;
-  readonly retryOn: DomainRetryPredicate;
-  readonly passOverrides?: DomainRetryPassOverrides;
+```ts
+interface DomainEquivalenceConfig {
+  readonly wwwHandling: 'ignore' | 'strict'
+  readonly protocolHandling: 'permissive' | 'strict'
+  readonly subdomainHandling: 'strict' | 'ignore'
 }
-
-interface DomainRetryPredicate {
-  readonly reasons: ReadonlyArray<DomainCompleteReason>;
-  readonly maxPagesAttempted: number;
-}
-
-interface DomainRetryPassOverrides {
-  readonly concurrency?: number | 'unbounded' | 'inherit';
-  readonly fetchRetry?: FetchRetryConfig;
-}
-
-type DomainCompleteReason =
-  | 'queue_empty' | 'max_pages' | 'error' | 'robots_blocked'
-  | 'all_fetches_failed' | 'interrupted' | 'interrupt_grace_exceeded';
 ```
 
-| Field | Default | Description |
-|-------|---------|-------------|
-| `enabled` | `false` | Master switch. When `false`, the rest of this config is ignored and behaviour is identical to pre-v0.14. |
-| `maxPasses` | `1` | Total passes including the initial one. `1` is the pre-feature default (pass 0 only); `2` means pass 0 + one retry pass. Must be ≥ 1; must be ≥ 2 when `enabled: true`. |
-| `backoffMs` | `60000` | Delay between passes in milliseconds. `Infinity` is not permitted; must be ≥ 0. |
-| `retryOn.reasons` | `['all_fetches_failed']` | Domain-completion reasons eligible for retry. Must be non-empty. |
-| `retryOn.maxPagesAttempted` | `1` | Upper bound on `pagesAttempted` for the just-completed pass. A domain that scraped more pages than this is treated as a partial-coverage failure (likely structural) and is NOT retried. `Infinity` permitted (no upper bound). |
-| `passOverrides.concurrency` | — | Override `concurrency` for retry passes. Useful for serial second passes (e.g. `1`) when first-pass parallelism caused the failure. |
-| `passOverrides.fetchRetry` | — | Override `fetchRetry` for retry passes. Useful for longer retry budgets on the second pass (e.g. `maxAttempts: 5, baseBackoffMs: 5000`). Wholesale replacement — not a merge. |
+| Field | Value | Contract |
+| --- | --- | --- |
+| `wwwHandling` | `'ignore'` | Remove every leading `www.` before comparing, so `www.example.com` equals `example.com`. |
+| | `'strict'` | Compare hostnames as they are. |
+| `protocolHandling` | `'permissive'` | Accept any protocol in `allowedProtocols`. |
+| | `'strict'` | Also require the starting URL's protocol. |
+| `subdomainHandling` | `'strict'` | `sub.example.com` does not match `example.com`. |
+| | `'ignore'` | Any subdomain of the starting domain matches. |
 
-**Default (`defaultDomainRetry`):**
+## defaultDomainEquivalence
 
-```typescript
-{
+The value used when `domainEquivalence` is unset.
+
+```ts
+const defaultDomainEquivalence: DomainEquivalenceConfig = {
+  wwwHandling: 'ignore',
+  protocolHandling: 'permissive',
+  subdomainHandling: 'strict',
+}
+```
+
+```ts
+import { defaultDomainEquivalence, makeSpiderConfig } from '@jambudipa/spider'
+
+const config = makeSpiderConfig({
+  domainEquivalence: { ...defaultDomainEquivalence, subdomainHandling: 'ignore' },
+})
+```
+
+## FetchRetryConfig
+
+The retry policy for one page fetch. It is the inner retry layer; see
+[`DomainRetryConfig`](#domainretryconfig) for the outer one, and
+[retry layers](../explanation/retry-layers.md) for how they combine.
+
+```ts
+interface FetchRetryConfig {
+  readonly maxAttempts: number
+  readonly baseBackoffMs: number
+  readonly retryOn: ReadonlyArray<RetryableErrorKind>
+}
+```
+
+| Field | Default | Contract |
+| --- | --- | --- |
+| `maxAttempts` | `3` | Total attempts, including the first. Integer of at least 1. |
+| `baseBackoffMs` | `1000` | First delay of the exponential backoff, in milliseconds. |
+| `retryOn` | `['timeout', 'http_5xx', 'http_429']` | Error kinds that cause a retry. Any other kind fails at once. |
+
+The built-in adapter returns 4xx and 5xx responses as successes, so `http_*` kinds trigger a
+retry only from an adapter that fails with them. See [HTTP adapter](./http-adapter.md).
+
+```ts
+import { makeSpiderConfig } from '@jambudipa/spider'
+
+const config = makeSpiderConfig({
+  fetchRetry: {
+    maxAttempts: 4,
+    baseBackoffMs: 1000,
+    retryOn: ['timeout', 'connection_refused', 'http_429', 'http_5xx'],
+  },
+})
+```
+
+## defaultFetchRetry
+
+The value used when `fetchRetry` is unset.
+
+```ts
+const defaultFetchRetry: FetchRetryConfig = {
+  maxAttempts: 3,
+  baseBackoffMs: 1000,
+  retryOn: ['timeout', 'http_5xx', 'http_429'],
+}
+```
+
+```ts
+import { defaultFetchRetry, makeSpiderConfig } from '@jambudipa/spider'
+
+const config = makeSpiderConfig({
+  fetchRetry: { ...defaultFetchRetry, maxAttempts: 5 },
+})
+```
+
+## RetryableErrorKind
+
+An alias of `PageFetchErrorKind`. It names the error kinds that `retryOn` accepts.
+
+```ts
+type RetryableErrorKind =
+  | 'timeout'
+  | 'dns'
+  | 'http_4xx'
+  | 'http_429'
+  | 'http_5xx'
+  | 'connection_refused'
+  | 'other'
+```
+
+See [errors](./errors.md) for the `PageFetchError` that carries a kind.
+
+## buildFetchRetrySchedule
+
+Builds the Effect `Schedule` that the page-fetch pipeline uses for a `FetchRetryConfig`.
+
+```ts
+const buildFetchRetrySchedule: (
+  cfg: FetchRetryConfig,
+  onAttempt?: Effect.Effect<unknown>
+) => Schedule.Schedule<Duration.Duration>
+```
+
+| Parameter | Type | Required | Default | Contract |
+| --- | --- | --- | --- | --- |
+| `cfg` | `FetchRetryConfig` | Yes | — | The policy. |
+| `onAttempt` | `Effect.Effect<unknown>` | No | none | Runs each time the schedule receives a failure, before the backoff delay. It cannot fail. |
+
+**Returns:** an exponential schedule that starts at `cfg.baseBackoffMs`, allows at most
+`cfg.maxAttempts - 1` retries, and continues only while the failure classifies to a kind in
+`cfg.retryOn`. A failure that cannot be classified stops the schedule.
+
+```ts
+import { buildFetchRetrySchedule, defaultFetchRetry } from '@jambudipa/spider'
+import { Effect } from 'effect'
+
+declare const fetchOnce: Effect.Effect<string, Error>
+
+const withRetry = fetchOnce.pipe(
+  Effect.retry(
+    buildFetchRetrySchedule(defaultFetchRetry, Effect.logDebug('retrying fetch')),
+  ),
+)
+```
+
+## DomainRetryConfig
+
+The outer retry layer. When `enabled` is `true`, `SpiderService.crawl` runs its start URLs in
+passes. After each pass, the domains whose `DomainCompleteEvent` matches `retryOn` run again
+after `backoffMs`, up to `maxPasses` passes in total.
+
+```ts
+interface DomainRetryConfig {
+  readonly enabled: boolean
+  readonly maxPasses: number
+  readonly backoffMs: number
+  readonly retryOn: DomainRetryPredicate
+  readonly passOverrides?: DomainRetryPassOverrides
+}
+```
+
+| Field | Default | Contract |
+| --- | --- | --- |
+| `enabled` | `false` | When `false`, one pass runs and the other fields have no effect. |
+| `maxPasses` | `1` | Total passes, including the first. Integer of at least 1, and at least 2 when `enabled` is `true`. |
+| `backoffMs` | `60_000` | Sleep between passes, in milliseconds. Finite, at least 0. |
+| `retryOn` | `{ reasons: ['all_fetches_failed'], maxPagesAttempted: 1 }` | See [`DomainRetryPredicate`](#domainretrypredicate). |
+| `passOverrides` | unset | See [`DomainRetryPassOverrides`](#domainretrypassoverrides). |
+
+**Pass behaviour:**
+
+- Each pass emits its own `DomainCompleteEvent`. Its `cycle` field is `0` for the first pass
+  and increases by one for each retry pass.
+- A `DomainRetryScheduledEvent` is emitted for each domain that will retry, before the
+  `backoffMs` sleep. See [events](./events.md).
+- Each pass uses a new URL deduplicator, so a retry pass fetches the start URL again and gets
+  the full `maxPages` budget.
+- All passes share the connection pool, the robots cache, the result channel, and the event
+  sink.
+- `SpiderCompleteEvent` counts each start URL once in `totalDomains` and sums the pages of all
+  passes in `totalPages`.
+
+```ts
+import { makeSpiderConfig } from '@jambudipa/spider'
+
+const config = makeSpiderConfig({
+  domainRetry: {
+    enabled: true,
+    maxPasses: 2,
+    backoffMs: 60_000,
+    retryOn: { reasons: ['all_fetches_failed'], maxPagesAttempted: 1 },
+    passOverrides: {
+      concurrency: 1,
+      fetchRetry: {
+        maxAttempts: 5,
+        baseBackoffMs: 5000,
+        retryOn: ['timeout', 'connection_refused', 'http_429', 'http_5xx'],
+      },
+    },
+  },
+})
+```
+
+See [how to retry failed domains](../how-to/retry-failed-domains.md).
+
+## DomainRetryPredicate
+
+Selects the domains that a retry pass repeats. Both conditions must hold.
+
+```ts
+interface DomainRetryPredicate {
+  readonly reasons: ReadonlyArray<DomainCompleteReason>
+  readonly maxPagesAttempted: number
+}
+```
+
+| Field | Contract |
+| --- | --- |
+| `reasons` | The `DomainCompleteEvent.reason` values that qualify. Non-empty. |
+| `maxPagesAttempted` | The pass's `pagesAttempted` must be at most this value. A domain that attempted more pages is not retried. `Infinity` removes the limit. |
+
+## DomainRetryPassOverrides
+
+Settings that replace the base options on retry passes (cycle 1 and later). An omitted field
+keeps the base value.
+
+```ts
+interface DomainRetryPassOverrides {
+  readonly concurrency?: number | 'unbounded' | 'inherit'
+  readonly fetchRetry?: FetchRetryConfig
+}
+```
+
+| Field | Contract |
+| --- | --- |
+| `concurrency` | Replaces `concurrency` for retry passes. |
+| `fetchRetry` | Replaces `fetchRetry` for retry passes. It is a whole replacement, not a merge. |
+
+## DomainCompleteReason
+
+Why a domain finished a pass. It has the same members as `DomainCompleteEvent.reason`.
+
+```ts
+type DomainCompleteReason =
+  | 'queue_empty'
+  | 'max_pages'
+  | 'error'
+  | 'robots_blocked'
+  | 'all_fetches_failed'
+  | 'interrupted'
+  | 'interrupt_grace_exceeded'
+```
+
+See [events](./events.md#domaincompleteevent) for the meaning of each value.
+
+## defaultDomainRetry
+
+The value used when `domainRetry` is unset. It is disabled.
+
+```ts
+const defaultDomainRetry: DomainRetryConfig = {
   enabled: false,
   maxPasses: 1,
   backoffMs: 60_000,
@@ -255,92 +640,80 @@ type DomainCompleteReason =
 }
 ```
 
-**Example — recover ~13–15 pp of single-cycle coverage lost to transient start-URL failures:**
+```ts
+import { defaultDomainRetry, makeSpiderConfig } from '@jambudipa/spider'
 
-```typescript
-makeSpiderConfig({
-  fetchRetry: {
-    maxAttempts: 3,
-    baseBackoffMs: 1000,
-    retryOn: ['timeout', 'http_5xx', 'connection_refused', 'http_429'],
-  },
-  domainRetry: {
-    enabled: true,
-    maxPasses: 2,
-    backoffMs: 60_000,
-    retryOn: {
-      reasons: ['all_fetches_failed'],
-      maxPagesAttempted: 1,
-    },
-    passOverrides: {
-      concurrency: 1,
-      fetchRetry: {
-        maxAttempts: 5,
-        baseBackoffMs: 5000,
-        retryOn: ['timeout', 'http_5xx', 'connection_refused', 'http_429'],
-      },
-    },
-  },
+const config = makeSpiderConfig({
+  domainRetry: { ...defaultDomainRetry, enabled: true, maxPasses: 2 },
 })
 ```
 
-**Lifecycle observability:**
-
-Between passes, the spider emits a `DomainRetryScheduledEvent` for every residual:
-
-```typescript
-class DomainRetryScheduledEvent {
-  readonly _tag: 'DomainRetryScheduled';
-  readonly domain: string;
-  readonly startUrl: string;
-  readonly previousReason: DomainCompleteReason;
-  readonly attempt: number;     // 1-based; the pass about to start
-  readonly nextPassAt: number;  // epoch-ms, advisory only
-}
-```
-
-Each pass emits its own `DomainCompleteEvent`, now carrying an additive `cycle: number` field (`0` = initial pass, `1` = first retry, …). Existing consumers that ignore `cycle` see no behavioural change.
-
----
-
 ## CrossDomainRedirectConfig
 
-Handles 3xx redirects that cross hostname boundaries when following a start URL. Added in v0.9.
+Controls a start URL whose response comes from a different hostname, such as `example.org`
+redirecting to `example.org.au`.
 
-```typescript
+```ts
 interface CrossDomainRedirectConfig {
-  readonly enabled: boolean;
-  readonly maxHops: number;
+  readonly enabled: boolean
+  readonly maxHops: number
 }
 ```
 
-When `enabled: true`, a depth-0 redirect to a different hostname updates the per-domain crawl restriction so subsequent links are followed on the final domain. `StartUrlRedirectedEvent` is emitted.
+| Field | Default | Contract |
+| --- | --- | --- |
+| `enabled` | `false` | When `true`, a depth-0 fetch whose final URL has another hostname moves the domain restriction to that hostname, and the spider emits `StartUrlRedirectedEvent`. When `false`, links on the final host are off-domain, and the crawl finds no further pages. |
+| `maxHops` | `3` | Informational. The fetch layer follows redirects itself and does not expose the hops, so the spider does not enforce this limit. |
 
-**Default (`defaultCrossDomainRedirects`):** `{ enabled: false, maxHops: 3 }`
+## defaultCrossDomainRedirects
 
----
+The value used when `crossDomainRedirects` is unset.
+
+```ts
+const defaultCrossDomainRedirects: CrossDomainRedirectConfig = {
+  enabled: false,
+  maxHops: 3,
+}
+```
+
+```ts
+import { defaultCrossDomainRedirects, makeSpiderConfig } from '@jambudipa/spider'
+
+const config = makeSpiderConfig({
+  crossDomainRedirects: { ...defaultCrossDomainRedirects, enabled: true },
+})
+```
 
 ## UserAgentStrategy
 
-Replaces the `userAgent` shorthand when more advanced behaviour is needed. Added in v0.9.
+Selects the user agent. When `userAgentStrategy` is set, it replaces `userAgent`. The spider
+resolves the user agent once for each domain, when the domain's crawl starts, and uses it for
+every request to that domain.
 
-```typescript
+```ts
 type UserAgentStrategy =
   | { readonly kind: 'static'; readonly userAgent: string }
-  | { readonly kind: 'rotating'; readonly pool: ReadonlyArray<string>; readonly perDomain: boolean }
-  | { readonly kind: 'custom'; readonly resolver: (url: string) => string };
+  | {
+      readonly kind: 'rotating'
+      readonly pool: ReadonlyArray<string>
+      readonly perDomain: boolean
+    }
+  | { readonly kind: 'custom'; readonly resolver: (url: string) => string }
 ```
 
-| Kind | Description |
-|------|-------------|
-| `static` | Always sends the same user agent |
-| `rotating` | Picks from `pool`; when `perDomain: true` the same agent is used for all requests to a given domain within a single crawl |
-| `custom` | Calls `resolver(url)` per request |
+| `kind` | Contract |
+| --- | --- |
+| `static` | Always `userAgent`. |
+| `rotating` | A random entry of `pool`. With `perDomain: true`, the first pick for a domain is reused for that domain for the rest of the `crawl()` call, including retry passes. With `perDomain: false`, each domain start picks again. An empty `pool` gives `''`. |
+| `custom` | The result of `resolver`. The spider passes the domain hostname, not the page URL, despite the parameter name. |
 
-**Example:**
+Headers other than `User-Agent`, TLS fingerprints, and script execution are outside this
+option. For those, see [HTTP adapter](./http-adapter.md).
 
-```typescript
-makeSpiderConfig({
+```ts
+import { makeSpiderConfig } from '@jambudipa/spider'
+
+const config = makeSpiderConfig({
   userAgentStrategy: {
     kind: 'rotating',
     pool: ['BotA/1.0', 'BotB/1.0', 'BotC/1.0'],
@@ -349,318 +722,102 @@ makeSpiderConfig({
 })
 ```
 
----
+## resolveUserAgent
 
-## Resumability Configuration
+Returns the user agent that a strategy gives for one domain. It is synchronous.
 
-### enableResumability
-
-Set `enableResumability: true` in `makeSpiderConfig` to enable state persistence. The spider uses `SpiderSchedulerService` internally; no separate layer configuration is needed for file-backed storage.
-
-### FileStorageBackend
-
-```typescript
-import { FileStorageBackend } from '@jambudipa/spider';
-
-const backend = new FileStorageBackend('./spider-state');
+```ts
+const resolveUserAgent: (
+  strategy: UserAgentStrategy,
+  domain: string,
+  cache: MutableRef.MutableRef<HashMap.HashMap<string, string>>
+) => string
 ```
 
-Constructor accepts a single `basePath: string` argument pointing to a writable directory.
+| Parameter | Type | Required | Contract |
+| --- | --- | --- | --- |
+| `strategy` | `UserAgentStrategy` | Yes | The strategy. |
+| `domain` | `string` | Yes | The key for `perDomain` stickiness, and the argument to a `custom` resolver. |
+| `cache` | `MutableRef<HashMap<string, string>>` | Yes | Owned by the caller. Only `rotating` with `perDomain: true` reads it and writes the first pick for each domain into it. |
 
-### PostgresStorageBackend
+**Returns:** the user-agent string.
 
-```typescript
-interface PostgresStorageConfig {
-  connectionString: string;
-  tableName?: string;
-  persistInterval?: number;
-  batchSize?: number;
-  connectionPool?: {
-    min: number;
-    max: number;
-    idleTimeoutMillis: number;
-  };
-}
+**Failures:** a `custom` resolver that throws makes this function throw.
+
+```ts
+import { resolveUserAgent } from '@jambudipa/spider'
+import { HashMap, MutableRef } from 'effect'
+
+const cache = MutableRef.make(HashMap.empty<string, string>())
+const strategy = { kind: 'rotating', pool: ['BotA/1.0', 'BotB/1.0'], perDomain: true } as const
+
+const first = resolveUserAgent(strategy, 'example.com', cache)
+const again = resolveUserAgent(strategy, 'example.com', cache) // same as `first`
 ```
 
-| Option | Type | Default | Description |
-|--------|------|---------|-------------|
-| `connectionString` | `string` | Required | PostgreSQL connection string |
-| `tableName` | `string` | `'spider_state'` | Table name for state storage |
-| `persistInterval` | `number` | `5000` | Save interval (ms) |
-| `batchSize` | `number` | `100` | Bulk operation batch size |
+## StopMode
 
-**Example:**
+What the spider does with in-flight work when a stop condition fires, such as `maxPages` or
+an external stop signal.
 
-```typescript
-const postgresStorage = new PostgresStorageBackend({
-  connectionString: 'postgresql://user:pass@localhost:5432/spider_db',
-  tableName: 'crawl_sessions',
-  batchSize: 500,
-});
-```
-
----
-
-## Persistence Strategies
-
-### FullStatePersistence
-
-Saves complete state on each persistence operation.
-
-```typescript
-const fullStrategy = new FullStatePersistence();
-```
-
-### DeltaPersistence
-
-Saves only changes since the last full save.
-
-```typescript
-const deltaStrategy = new DeltaPersistence();
-```
-
-### HybridPersistence
-
-Interleaves delta saves with periodic full saves.
-
-```typescript
-const hybridStrategy = new HybridPersistence({
-  deltaInterval: 1000,
-  fullStateInterval: 30000,
-  maxDeltaCount: 200,
-});
-```
-
----
-
-## Configuration Validation
-
-`makeSpiderConfig` validates options synchronously and throws `ConfigError` for programmer errors caught at startup:
-
-```typescript
-import { ConfigError, makeSpiderConfig } from '@jambudipa/spider';
-
-try {
-  const config = makeSpiderConfig({
-    fetchRetry: { maxAttempts: 0 }, // throws — must be >= 1
-  });
-} catch (error) {
-  if (error instanceof ConfigError) {
-    console.error(`Config error: ${error.field} — ${error.reason}`);
-  }
-}
-```
-
-Known validation rules:
-
-- `fetchRetry.maxAttempts` must be a positive integer ≥ 1
-- `domainRetry.maxPasses` must be a positive integer ≥ 1, and ≥ 2 when `domainRetry.enabled` is `true` (otherwise the opt-in would silently no-op)
-- `domainRetry.backoffMs` must be a finite number ≥ 0
-- `domainRetry.retryOn.reasons` must be a non-empty array of `DomainCompleteReason` values
-- `domainRetry.retryOn.maxPagesAttempted` must be a non-negative number (NaN and negatives rejected; `Infinity` permitted)
-- `domainRetry.passOverrides.fetchRetry.maxAttempts` (if set) must be a positive integer ≥ 1
-- `domainRetry.passOverrides.fetchRetry.baseBackoffMs` (if set) must be a finite number ≥ 0
-- `staleWorkerThresholdMs` and `staleWorkerCheckIntervalMs` must be positive integers between 1 and 2 147 483 647
-
----
-
-## StopMode (v0.10+)
-
-Controls what happens to in-flight work when a stop condition fires (`maxPages` reached, external abort signal).
-
-```typescript
+```ts
 type StopMode =
-  | 'drain'                                        // default
+  | 'drain'
   | 'interrupt'
-  | { kind: 'interrupt'; gracePeriodMs?: number };  // tune grace period
+  | { readonly kind: 'interrupt'; readonly gracePeriodMs?: number }
 ```
 
-| Value | Behaviour |
-|-------|-----------|
-| `'drain'` (default) | Current behaviour — in-flight tasks complete their full retry schedule before the domain exits. |
-| `'interrupt'` | Cancel in-flight fetches immediately. Workers exit within `gracePeriodMs` (5 000 ms by default). |
-| `{ kind: 'interrupt', gracePeriodMs: N }` | Same as `'interrupt'` with a custom grace period in milliseconds. |
+| Value | Contract |
+| --- | --- |
+| `'drain'` (default) | In-flight tasks finish, including their retries. |
+| `'interrupt'` | In-flight fetches are cancelled. Workers exit within a grace period of 5000 ms. |
+| `{ kind: 'interrupt', gracePeriodMs }` | As `'interrupt'`, with your grace period in milliseconds. An omitted `gracePeriodMs` is 5000. |
 
-**Examples:**
+The `externalStopSignal` option of `SpiderService.crawl` has effect only in interrupt mode.
+Interrupt mode emits `WorkerInterruptedEvent`, `DomainStoppedEvent`, and
+`SpiderStoppedEvent`, and can complete a domain with the reasons `'interrupted'` or
+`'interrupt_grace_exceeded'`. See [events](./events.md) and
+[how to stop a crawl early](../how-to/stop-a-crawl-early.md).
 
-```typescript
-// Opt-in to interrupt mode with default 5 s grace period
-makeSpiderConfig({
-  maxPages: 50,
-  stopMode: 'interrupt',
-});
+```ts
+import { makeSpiderConfig } from '@jambudipa/spider'
 
-// Tune grace period to 3 seconds
-makeSpiderConfig({
+const config = makeSpiderConfig({
   maxPages: 50,
   stopMode: { kind: 'interrupt', gracePeriodMs: 3000 },
-});
+})
 ```
 
-**External abort handle:**
+## ResolvedStopMode
 
-Pass a `Deferred<void>` via `crawl()` options to abort from outside the crawl. Only has effect when `stopMode` is `'interrupt'`.
+The normalised form that `getStopMode()` returns.
 
-```typescript
-import { Deferred, Effect } from 'effect';
-import { makeSpiderConfig, SpiderService, SpiderConfig } from '@jambudipa/spider';
-
-const program = Effect.gen(function* () {
-  const stopSignal = yield* Deferred.make<void>();
-  const spider = yield* SpiderService;
-
-  // Fork the crawl so we can resolve the stop signal concurrently
-  const crawlFiber = yield* Effect.fork(
-    spider.crawl(urls, sink, { externalStopSignal: stopSignal })
-  );
-
-  // Abort after 30 seconds
-  yield* Effect.sleep('30 seconds');
-  yield* Deferred.succeed(stopSignal, undefined);
-  yield* Fiber.join(crawlFiber);
-});
-```
-
-**New events emitted in interrupt mode:**
-
-| Event | When emitted |
-|-------|-------------|
-| `WorkerInterruptedEvent` | Once per interrupted worker fiber |
-| `DomainStoppedEvent` | Once per domain when it stops due to an interrupt signal |
-| `SpiderStoppedEvent` | Once when the whole-spider external abort signal resolves |
-
-**`DomainCompleteEvent.reason` values added in v0.10+:**
-
-| Reason | Meaning |
-|--------|---------|
-| `'interrupted'` | Workers exited cleanly within `gracePeriodMs` |
-| `'interrupt_grace_exceeded'` | Grace period expired before workers exited; domain was force-completed |
-
----
-
-## HttpAdapter (v0.11+)
-
-Pluggable HTTP fetcher slot. When `httpAdapter` is undefined, the spider uses `defaultUndiciAdapter` and behaviour matches v0.10 exactly. When set, every page fetch is dispatched through the adapter (or per-request selector).
-
-```typescript
-type HttpAdapterSelector = (request: HttpAdapterRequest) => HttpAdapter;
-
-interface HttpAdapter {
-  readonly fetch: (request: HttpAdapterRequest) =>
-    Effect.Effect<HttpAdapterResponse, HttpAdapterError>;
-}
-
-interface HttpAdapterRequest {
-  readonly url: string;
-  readonly userAgent: string;        // resolved via userAgentStrategy
-  readonly timeoutMs: number;        // adapter MUST honour this
-  readonly requestId: string;        // per-request id for adapter logs
-  readonly headers?: Readonly<Record<string, string>>; // reserved
-}
-
-interface HttpAdapterResponse {
-  readonly url: string;              // post-redirect final URL
-  readonly statusCode: number;       // 4xx/5xx returned as success (v0.10 parity)
-  readonly headers: Readonly<Record<string, string>>;
-  readonly body: string;             // decoded body
-}
-
-interface HttpAdapterError {
-  readonly kind: PageFetchErrorKind; // timeout | dns | http_4xx | http_429 | http_5xx | connection_refused | other
-  readonly message: string;
-  readonly statusCode?: number;      // present for http_* kinds
-  readonly cause?: unknown;
+```ts
+interface ResolvedStopMode {
+  readonly kind: 'drain' | 'interrupt'
+  readonly gracePeriodMs: number
 }
 ```
 
-**Single adapter:**
+| `stopMode` option | Resolved value |
+| --- | --- |
+| unset or `'drain'` | `{ kind: 'drain', gracePeriodMs: 5000 }` |
+| `'interrupt'` | `{ kind: 'interrupt', gracePeriodMs: 5000 }` |
+| `{ kind: 'interrupt' }` | `{ kind: 'interrupt', gracePeriodMs: 5000 }` |
+| `{ kind: 'interrupt', gracePeriodMs: n }` | `{ kind: 'interrupt', gracePeriodMs: n }` |
 
-```typescript
-import { defaultUndiciAdapter, makeSpiderConfig } from '@jambudipa/spider';
+```ts
+import { makeSpiderConfig } from '@jambudipa/spider'
+import { Effect } from 'effect'
 
-makeSpiderConfig({
-  httpAdapter: defaultUndiciAdapter, // explicit; equivalent to omitting the field
-});
+const mode = Effect.runSync(makeSpiderConfig({ stopMode: 'interrupt' }).getStopMode())
+// { kind: 'interrupt', gracePeriodMs: 5000 }
 ```
 
-**Per-domain selector** — route a small set of anti-bot domains to a TLS-impersonating adapter, leave the bulk of the crawl on undici:
+## Related pages
 
-```typescript
-import {
-  defaultUndiciAdapter,
-  makeSpiderConfig,
-  type HttpAdapterSelector,
-} from '@jambudipa/spider';
-import { gotScrapingAdapter } from './got-scraping-adapter.js'; // your impl
-
-const promoted = new Set(['example.com', 'other-cdn.com']);
-const httpAdapter: HttpAdapterSelector = (req) =>
-  promoted.has(new URL(req.url).hostname.replace(/^www\./, ''))
-    ? gotScrapingAdapter
-    : defaultUndiciAdapter;
-
-makeSpiderConfig({
-  stopMode: { kind: 'interrupt', gracePeriodMs: 5000 },
-  httpAdapter,
-});
-```
-
-### Contract rules
-
-- **Cancellable Effect.** The returned `Effect` must be cancellable so `stopMode: 'interrupt'` propagates. Promise-based adapters should use `Effect.tryPromise` so the auto-injected `AbortSignal` reaches the underlying request.
-- **Adapter owns the timeout.** The spider does not layer additional `Effect.timeout` on adapter calls; the adapter must honour `request.timeoutMs` itself.
-- **All status codes return as success in `defaultUndiciAdapter`.** Matching v0.10, 4xx and 5xx responses flow through as `HttpAdapterResponse` with the status intact. Custom adapters may opt into failing with `kind: 'http_5xx'` for retry semantics.
-- **Error kinds map to existing retry config.** `HttpAdapterError.kind` reuses `PageFetchErrorKind`, so `fetchRetry.retryOn` keys (`'timeout'`, `'http_5xx'`, etc.) work for both default and custom adapters.
-- **User-Agent precedence.** Caller-supplied `User-Agent` in `request.headers` is ignored by `defaultUndiciAdapter` — the spider's resolved `userAgent` always wins.
-- **Selector safety.** A selector that throws synchronously OR returns a non-adapter value fails the single fetch with `kind: 'other'`; the worker does not crash.
-
-## Worker heartbeat (v0.12+)
-
-The spider's worker loop fires a heartbeat per iteration to drive the dead-worker detector. With slow `HttpAdapter` implementations a single task — bounded by `fetchRetry.maxAttempts × adapter timeout + backoff` — can run for minutes, which used to exceed the pre-0.12 60 s staleness threshold and got busy workers flagged dead mid-fetch.
-
-### staleWorkerThresholdMs
-
-```typescript
-makeSpiderConfig({
-  staleWorkerThresholdMs: 600_000, // 10 min for very slow adapters
-});
-```
-
-- **Type:** `number` (milliseconds)
-- **Default:** `300_000` (5 minutes; bumped from 60 s in v0.12)
-- **Bounds:** `1..2_147_483_647`. Validated at `makeSpiderConfig`; `ConfigError` on non-positive, non-integer, `NaN`, `Infinity`, or out-of-bounds values.
-- **Guideline:** `fetchRetry.maxAttempts × per-attempt adapter timeout + sum(backoff) + 30 s` for headroom.
-
-### staleWorkerCheckIntervalMs
-
-How often the worker-health monitor scans for stale workers.
-
-```typescript
-makeSpiderConfig({
-  staleWorkerCheckIntervalMs: 5_000, // scan every 5 s
-});
-```
-
-- **Type:** `number` (milliseconds)
-- **Default:** `15_000`
-- **Bounds:** same as `staleWorkerThresholdMs`. Same validation.
-
-### workerHeartbeatMode
-
-Controls whether the worker heartbeat refreshes between retry attempts.
-
-```typescript
-makeSpiderConfig({
-  workerHeartbeatMode: 'per-attempt', // refresh on each retry-decision input
-});
-```
-
-- **Type:** `'per-iteration' | 'per-attempt'`
-- **Default:** `'per-iteration'` (preserves pre-0.12 behaviour byte-for-byte)
-- **`'per-attempt'`** wires `reportWorkerHealth` into the fetch retry schedule with `Schedule.tap`. It fires on each permitted retry decision before the backoff delay. Use it when an attempt can approach `staleWorkerThresholdMs / maxAttempts`.
-- Runtime-validated; `ConfigError` on values outside the union.
-
-Note: the `WorkerHealthMonitor` standalone service shares the new 300 s default but is independent of `SpiderConfig`. Use `WorkerHealthMonitor.WithThreshold(ms)` for a custom threshold there.
-
-The spider emits a debug-level `event: 'worker_heartbeat'` log record on every heartbeat. Default-level loggers filter these out; raise `minimumLogLevel` to `Debug` only when actively diagnosing heartbeat behaviour.
+- [Spider](./spider.md) — `SpiderService`, which reads this configuration.
+- [HTTP adapter](./http-adapter.md) — the `HttpAdapter` and `HttpAdapterSelector` contract.
+- [Resumability](./resumability.md) — storage backends and persistence strategies.
+- [Events](./events.md) — the events that several options control.
+- [Retry layers](../explanation/retry-layers.md) — how `fetchRetry` and `domainRetry` combine.

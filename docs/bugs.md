@@ -26,7 +26,6 @@ semantics.
 
 | # | Severity | Location | Behaviour | Consequence |
 | --- | --- | --- | --- | --- |
-| 4 | High | `src/lib/Spider/Spider.service.ts:2163`, `:1733` | `extractData` is attached to the start-URL tasks only; child tasks created from discovered links do not inherit it. | Data extraction runs on start pages only. |
 | 5 | High | `src/lib/Spider/Spider.service.ts`; `src/lib/Middleware/SpiderMiddleware.ts` | `SpiderService` never runs `MiddlewareManager`, and `makeSpiderConfig` has no `middleware` option. | The middleware system has no effect on a crawl; callers must run the pipeline themselves. |
 | 6 | Medium | `src/lib/Robots/Robots.service.ts:410`, `:446` | `checkUrl` calls `parseRobotsTxt` without a user agent, so only the `User-agent: *` group is read. | A `robots.txt` group written for the spider's own user agent is ignored — both its extra `Disallow`s and its `Allow`s. |
 | 7 | Medium | `src/lib/Spider/Spider.service.ts:2382` | `Fiber.join(f).pipe(Effect.catchCause(() => Effect.void))` discards a worker's whole cause. Since Effect 4.0, `Effect.retry` does not retry a cause that mixes a typed fetch failure with a defect, and `Effect.catch` does not map it to a `CrawlResultError`. | A defect inside an `HttpAdapter` (for example in a finalizer) ends the worker with no result, event or log. Pure defects behaved like this on `rc.112` too. **Needs a decision:** map such causes to `CrawlResultError` with `kind: 'other'`? |
@@ -72,6 +71,7 @@ semantics.
 
 | Location | Defect | Commit |
 | --- | --- | --- |
+| `src/lib/Spider/Spider.service.ts:2163`, `:1733` | #4: `extractData` reached the start-URL tasks only; child tasks did not inherit it. Regression test added. | `main` |
 | `src/lib/Spider/Spider.service.ts:1901`, `:2057` | #13: The last page of a `maxPages`-capped domain emitted `PageScrapedEvent` twice. Regression test added. | `main` |
 | `src/lib/SessionValidation/SessionValidation.service.ts` (`readMarker`) | A rejected Playwright probe (for example an unparseable selector) became a defect that `orElseSucceed` could not catch, so `validate` died instead of reporting the marker as unseen. Regression test added. | `4f20b56` |
 | `src/lib/utils/url-deduplication.ts` (`deduplicateUrls`) | Returned kept URLs in `HashMap` hash order, not input order, so the caller's start-URL priority did not decide which domains started first. Regression test added. | `526cc74` |

@@ -11,9 +11,9 @@ sources:
 # How to extract structured data from pages
 
 > **TL;DR:** Pass an `extractData` map of CSS selectors to `spider.crawl`, and read the values
-> from `result.pageData.extractedData` in your sink. The spider applies `extractData` only to the
-> start-URL pages. For every other page, read `pageData.title` and `pageData.metadata`, or parse
-> `pageData.html` in the sink.
+> from `result.pageData.extractedData` in your sink. The spider applies `extractData` to every
+> page of the crawl. For values that CSS selectors cannot reach, read `pageData.title` and
+> `pageData.metadata`, or parse `pageData.html` in the sink.
 
 ## When you need this
 
@@ -138,10 +138,9 @@ const readProducts = (pageData: PageData) =>
 
 ## Variations
 
-### Read data from every page, not only the start pages
+### Read page metadata without `extractData`
 
-The spider does not pass `extractData` to the pages it discovers through links, so their
-`extractedData` is `undefined`. Every `CrawlResultOk` carries the parsed `title`, all `<meta>`
+Every `CrawlResultOk` carries the parsed `title`, all `<meta>`
 values in `metadata` (keyed by `name`, `property`, or `http-equiv`), and `commonMetadata` with
 `description`, `keywords`, `author`, and `robots`:
 

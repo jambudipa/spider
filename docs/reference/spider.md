@@ -555,7 +555,7 @@ interface SpiderLinkExtractionOptions {
 | `linkExtractorConfig` | `LinkExtractorConfig` | No | `{}` | Passed to `LinkExtractorService.extractLinks` for every page. See the [link extractor reference](./link-extractor.md). |
 | `useEnhancedExtraction` | `boolean` | No | `false` (documented) | Declared on the type. The current crawl implementation does not read it. |
 | `replaceBasicExtraction` | `boolean` | No | `true` (documented) | Declared on the type. The current crawl implementation does not read it. |
-| `extractData` | [`DataExtractionConfig`](#dataextractionconfig) | No | — | Applied to the start URL of each domain (depth `0`). Links found later do not carry it. The result goes into `pageData.extractedData`. |
+| `extractData` | [`DataExtractionConfig`](#dataextractionconfig) | No | — | Applied to every page of the crawl: the start URLs and every page found through their links. The result goes into `pageData.extractedData`. |
 | `externalStopSignal` | `Deferred.Deferred<void>` | No | — | Resolve it to stop the crawl early. It has an effect only when the configuration sets `stopMode` to `'interrupt'`. The spider then emits `SpiderStoppedEvent` with `reason: 'external_abort'`. |
 
 <!-- snippet-check: context

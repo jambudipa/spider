@@ -108,4 +108,24 @@ describe('crawl regressions (docs/bugs.md)', () => {
     const scraped = ofTag(events, 'PageScraped').map((e) => e.url);
     expect(scraped).toEqual([...new Set(scraped)]);
   });
+
+  it('should apply extractData to discovered pages when it is set on the crawl (bug 4)', async () => {
+    serveSite({
+      '/': page('home', ['/child'], '<h1>Home</h1>'),
+      '/child': page('child', [], '<h1>Child</h1>'),
+    });
+    const { results } = await runCrawl(
+      'https://bug4.test/',
+      {},
+      { extractData: { heading: 'h1' } }
+    );
+    const headings = Object.fromEntries(
+      results.flatMap((r) =>
+        r._tag === 'ok'
+          ? [[new URL(r.pageData.url).pathname, r.pageData.extractedData?.heading]]
+          : []
+      )
+    );
+    expect(headings).toEqual({ '/': 'Home', '/child': 'Child' });
+  });
 });

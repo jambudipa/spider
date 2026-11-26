@@ -136,7 +136,7 @@ interface CrawlTask {
   fromUrl?: string;
   /** Optional metadata to be passed through to the result */
   metadata?: Record<string, unknown>;
-  /** Optional data extraction configuration */
+  /** Data extraction rules; tasks queued from this page's links inherit them */
   extractData?: DataExtractionConfig;
 }
 
@@ -257,7 +257,7 @@ export interface SpiderLinkExtractionOptions {
   readonly useEnhancedExtraction?: boolean;
   /** Not read by the crawl; stored only. The crawl always extracts links with `linkExtractorConfig`. */
   readonly replaceBasicExtraction?: boolean;
-  /** Data extraction configuration for structured data extraction */
+  /** Structured data extraction rules, applied to every page of the crawl */
   readonly extractData?: DataExtractionConfig;
   /**
    * Optional external stop signal. Resolve this `Deferred` to abort the crawl
@@ -2006,6 +2006,7 @@ const makeSpiderService = (config: SpiderConfigService) =>
                             depth: task.depth + 1,
                             fromUrl: task.url,
                             metadata: task.metadata,
+                            extractData: task.extractData,
                           });
                           // Log queue state after adding URL
                           const newQueueSize = yield* queueManager.size();

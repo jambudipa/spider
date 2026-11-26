@@ -137,8 +137,9 @@ export interface DomainRetryPassOverrides {
  * Configuration for in-cycle domain-level retry. When `enabled` is true and
  * a domain's pass-0 completion matches `retryOn`, the spider sleeps
  * `backoffMs` and runs that domain's start URL again (up to `maxPasses` total
- * passes). All passes share the same undici connection pool, URL
- * deduplicator, robots cache, result channel, and event sink.
+ * passes). All passes share the same undici connection pool, robots cache,
+ * result channel, and event sink. Each pass builds its own URL deduplicator,
+ * so a retry pass can fetch the start URL that the earlier pass failed.
  *
  * Default behaviour preserves the pre-feature behaviour: `enabled: false`
  * means a single pass is run.
@@ -376,9 +377,9 @@ export interface FileExtensionFilters {
   readonly filterAudio: boolean;
   /** Video files: mp4, avi, mov, webm, etc. (default: true) */
   readonly filterVideo: boolean;
-  /** Office documents: pdf, doc, xls, ppt, odt, etc. (default: true) */
+  /** Office documents: doc, xls, ppt, odt, etc.; `.pdf` is in `filterOther` (default: true) */
   readonly filterOfficeDocuments: boolean;
-  /** Other files: css, js, exe, bin, rss, etc. (default: true) */
+  /** Other files: css, js, pdf, exe, bin, rss, etc. (default: true) */
   readonly filterOther: boolean;
 }
 
@@ -440,19 +441,19 @@ export interface SpiderConfigOptions {
   readonly resultChannelCapacity: number | 'unbounded';
   /** Base delay between requests in milliseconds (default: 1000) */
   readonly requestDelayMs: number;
-  /** Maximum crawl delay from robots.txt in milliseconds (default: 10000 - 10 seconds) */
+  /** Upper bound in milliseconds on a robots.txt `Crawl-delay`; a longer declared delay is capped to this (default: 2000 - 2 seconds) */
   readonly maxRobotsCrawlDelayMs: number;
   /** User agent string to send with requests (default: 'JambudipaSpider/1.0') */
   readonly userAgent: string;
-  /** Maximum crawl depth, undefined for unlimited (default: undefined) */
+  /** Maximum crawl depth; undefined or 0 means unlimited, because the crawl tests it for truthiness (default: undefined) */
   readonly maxDepth?: number;
-  /** Maximum pages to crawl, undefined for unlimited (default: undefined) */
+  /** Maximum pages to crawl per domain; undefined or 0 means unlimited, because the crawl tests it for truthiness (default: undefined) */
   readonly maxPages?: number;
   /** Domains to restrict crawling to (default: undefined - all domains) */
   readonly allowedDomains?: string[];
   /** Domains to exclude from crawling (default: undefined - no blocks) */
   readonly blockedDomains?: string[];
-  /** Allowed URL protocols (default: ['http:', 'https:']) */
+  /** Allowed URL protocols (default: ['http:', 'https:', 'file:', 'ftp:']) */
   readonly allowedProtocols: string[];
   /** Whether to follow HTTP redirects (default: true) */
   readonly followRedirects: boolean;
@@ -688,13 +689,14 @@ export interface SpiderConfigService {
   /** Get maximum concurrent workers */
   getMaxConcurrentWorkers: () => Effect.Effect<number>;
   /**
-   * Get maximum crawl depth (undefined if unlimited).
+   * Get maximum crawl depth (undefined if unset).
    *
    * Crawl depth refers to the number of link hops from the starting URL(s).
-   * For example:
-   * - Depth 0: Only the initial URL(s) are crawled
-   * - Depth 1: Initial URLs + all links found on those pages
-   * - Depth 2: Initial URLs + links from depth 1 + links found on depth 1 pages
+   * A start URL has depth 0, and a page queues its links only while its own
+   * depth is below `maxDepth`. For example:
+   * - `maxDepth: 1`: the start URL(s) plus the links found on them
+   * - `maxDepth: 2`: the above plus the links found on depth-1 pages
+   * - `0` or unset: unlimited, because the crawl tests the value for truthiness
    *
    * Cross-domain behavior: Depth counting applies only within allowed domains.
    * If `allowedDomains` is configured, links to external domains are not followed
@@ -702,7 +704,7 @@ export interface SpiderConfigService {
    * all domains encountered.
    */
   getMaxDepth: () => Effect.Effect<number | undefined>;
-  /** Get maximum pages to crawl (undefined if unlimited) */
+  /** Get maximum pages to crawl per domain (undefined if unset; the crawl also treats 0 as unlimited) */
   getMaxPages: () => Effect.Effect<number | undefined>;
   /** Check if redirects should be followed */
   shouldFollowRedirects: () => Effect.Effect<boolean>;
@@ -1249,7 +1251,7 @@ export const makeSpiderConfig = (
     concurrency: 4,
     resultChannelCapacity: 'unbounded',
     requestDelayMs: 1000,
-    maxRobotsCrawlDelayMs: 2000, // Maximum 1 second for robots.txt crawl delay
+    maxRobotsCrawlDelayMs: 2000, // Caps a robots.txt Crawl-delay at 2 seconds
     userAgent: 'JambudipaSpider/1.0',
     allowedProtocols: ['http:', 'https:', 'file:', 'ftp:'], // Scrapy's allowed schemes
     followRedirects: true,

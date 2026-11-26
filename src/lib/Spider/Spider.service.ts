@@ -207,8 +207,10 @@ const CrawlResult = {
  *     Effect.sync(() => console.log(result.pageData.url))
  *   );
  *
- *   const stats = yield* spider.crawl('https://example.com', collectSink);
- *   console.log(`Crawled ${stats.totalPages} pages`);
+ *   // `crawl` returns `{ completed: true }`; read page counts from
+ *   // `SpiderCompleteEvent` through a `SpiderEventSink`.
+ *   const result = yield* spider.crawl('https://example.com', collectSink);
+ *   console.log(`Completed: ${result.completed}`);
  * });
  * ```
  *
@@ -251,9 +253,9 @@ export interface StartUrlEntry {
 export interface SpiderLinkExtractionOptions {
   /** Configuration for the LinkExtractorService */
   readonly linkExtractorConfig?: LinkExtractorConfig;
-  /** Whether to use enhanced extraction in addition to basic extraction (default: false) */
+  /** Not read by the crawl; stored only. The crawl always extracts links with `linkExtractorConfig`. */
   readonly useEnhancedExtraction?: boolean;
-  /** Whether to replace basic extraction with enhanced extraction (default: true) */
+  /** Not read by the crawl; stored only. The crawl always extracts links with `linkExtractorConfig`. */
   readonly replaceBasicExtraction?: boolean;
   /** Data extraction configuration for structured data extraction */
   readonly extractData?: DataExtractionConfig;
@@ -309,7 +311,7 @@ const makeSpiderService = (config: SpiderConfigService) =>
          * @param startingUrls - The starting URL(s) for crawling (single string or array)
          * @param sink - Sink to process crawl results as they're produced
          * @param options - Optional enhanced link extraction configuration
-         * @returns Effect containing crawl statistics (total pages, completion status)
+         * @returns Effect containing `{ completed: true }`; read page counts from `SpiderCompleteEvent`
          *
          * @example
          * Basic usage:
@@ -318,23 +320,21 @@ const makeSpiderService = (config: SpiderConfigService) =>
          *   Effect.sync(() => console.log(`Found: ${result.pageData.title}`))
          * );
          *
-         * const stats = yield* spider.crawl('https://example.com', collectSink);
+         * const result = yield* spider.crawl('https://example.com', collectSink);
          * ```
          *
          * With multiple starting URLs:
          * ```typescript
-         * const stats = yield* spider.crawl([
+         * const result = yield* spider.crawl([
          *   'https://example.com',
          *   'https://other-domain.com'
          * ], collectSink);
          * ```
          *
-         * With enhanced link extraction:
+         * With a custom link-extractor configuration:
          * ```typescript
-         * const stats = yield* spider.crawl('https://example.com', collectSink, {
-         *   useEnhancedExtraction: true,
+         * const result = yield* spider.crawl('https://example.com', collectSink, {
          *   linkExtractorConfig: {
-         *     allowPatterns: [/\/articles\//],
          *     restrictCss: ['.content a']
          *   }
          * });
@@ -2483,16 +2483,18 @@ const makeSpiderService = (config: SpiderConfigService) =>
           }),
 
         /**
-         * Resume a previous crawling session from persistent storage.
+         * Attempts to resume a previous crawling session.
          *
-         * This method requires resumability to be enabled in the SpiderConfig and
-         * a StatePersistence implementation to be configured. It will restore the
-         * crawling state and continue processing from where it left off.
+         * Fails with `ConfigError` unless `enableResumability` is true. The method
+         * does not load state through `stateKey` or `persistence`: it reads the
+         * current `SpiderSchedulerService` state and looks for a `pendingUrls`
+         * field. Scheduler state holds `pendingRequests` instead, so the method
+         * finds no URLs, does not crawl, and returns `urlsProcessed: 0`.
          *
-         * @param stateKey - The unique identifier for the session to resume
-         * @param sink - Sink to process crawl results as they're produced
-         * @param persistence - Optional persistence implementation (uses configured one if not provided)
-         * @returns Effect containing crawl statistics
+         * @param stateKey - Session identifier; used only in emitted events and the result
+         * @param sink - Sink that would receive crawl results
+         * @param persistence - Not read; the scheduler state is used instead
+         * @returns Effect containing `{ completed, resumed, sessionId, urlsProcessed }`
          *
          * @example
          * ```typescript
@@ -2506,7 +2508,7 @@ const makeSpiderService = (config: SpiderConfigService) =>
          *   Effect.sync(() => console.log(`Resumed: ${result.pageData.title}`))
          * );
          *
-         * const stats = yield* spider.resume(stateKey, collectSink);
+         * const result = yield* spider.resume(stateKey, collectSink);
          * ```
          */
         resume: <A, E, R>(

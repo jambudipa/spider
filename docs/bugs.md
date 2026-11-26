@@ -37,7 +37,6 @@ semantics.
 
 | # | Severity | Location | Option | Note |
 | --- | --- | --- | --- | --- |
-| 20 | Low | `src/lib/Config/SpiderConfig.service.ts:1522` (`getSkipFileExtensions`) | — | Returns the legacy `skipFileExtensions` list or `[]`, not the list the filter applies. |
 
 ### Middleware and facade types
 
@@ -55,6 +54,7 @@ semantics.
 
 | Location | Defect | Commit |
 | --- | --- | --- |
+| `src/lib/Config/SpiderConfig.service.ts:1522` (`getSkipFileExtensions`) | #20: `getSkipFileExtensions` returned the legacy list or `[]`, not the list the filter applied. It now returns the applied list. Regression test added. | `main` |
 | `src/lib/Config/SpiderConfig.service.ts` | #16: `followRedirects`, `respectNoFollow`, `maxConcurrentRequests` and `maxRequestsPerSecondPerDomain` were stored but never read. The first two now act on the crawl; the last two are removed. Regression tests added. | `main` |
 | `src/lib/Middleware/SpiderMiddleware.ts` (`RateLimitMiddleware.create`) | #19: `RateLimitMiddleware.create` accepted a `maxConcurrentRequests` it never read; the field is removed. Compile-time regression test added. | `main` |
 | `src/lib/Spider/Spider.service.ts:257`, `:259` | #17: `useEnhancedExtraction` and `replaceBasicExtraction` were never read; both are removed from `SpiderLinkExtractionOptions`. Compile-time regression test added. | `main` |

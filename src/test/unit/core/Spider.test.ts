@@ -106,6 +106,21 @@ describe('SpiderConfig', () => {
   });
 });
 
+describe('getSkipFileExtensions (docs/bugs.md #20)', () => {
+  it('should return the extensions the URL filter applies when only category filters are set', async () => {
+    const config = makeSpiderConfig({});
+    const skipped = await run(config.getSkipFileExtensions());
+    expect(skipped).toContain('.jpg');
+    const verdict = await run(config.shouldFollowUrl('https://example.com/photo.jpg'));
+    expect(verdict.follow).toBe(false);
+  });
+
+  it('should return the legacy list when skipFileExtensions is set', async () => {
+    const config = makeSpiderConfig({ skipFileExtensions: ['.foo'] });
+    expect(await run(config.getSkipFileExtensions())).toEqual(['.foo']);
+  });
+});
+
 describe('SPIDER_DEFAULTS', () => {
   it('should be frozen and immutable', () => {
     expect(Object.isFrozen(SPIDER_DEFAULTS)).toBe(true);

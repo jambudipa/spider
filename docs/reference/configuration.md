@@ -170,7 +170,7 @@ method returns an `Effect` with no error and no requirements.
 | `getMaxPages()` | `number \| undefined` | `maxPages`. |
 | `shouldFollowRedirects()` | `boolean` | `followRedirects`. |
 | `shouldRespectNoFollow()` | `boolean` | `respectNoFollow`. |
-| `getSkipFileExtensions()` | `string[]` | The `skipFileExtensions` option, or `[]`. It does not return the list derived from `fileExtensionFilters`. |
+| `getSkipFileExtensions()` | `string[]` | The extensions the URL filter skips: the `skipFileExtensions` option when set, otherwise the list built from `fileExtensionFilters`. |
 | `shouldNormalizeUrlsForDeduplication()` | `boolean` | `normalizeUrlsForDeduplication`. |
 | `getConcurrency()` | `number \| 'unbounded' \| 'inherit'` | `concurrency`. |
 | `getResultChannelCapacity()` | `number \| 'unbounded'` | `resultChannelCapacity`. |

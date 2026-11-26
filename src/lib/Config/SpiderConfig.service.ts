@@ -707,7 +707,7 @@ export interface SpiderConfigService {
   shouldFollowRedirects: () => Effect.Effect<boolean>;
   /** Return `respectNoFollow`, which decides whether the crawl skips nofollow links. */
   shouldRespectNoFollow: () => Effect.Effect<boolean>;
-  /** Return the legacy `skipFileExtensions` list, or `[]`; not the extension list that the URL filter applies. */
+  /** Return the extensions the URL filter skips: `skipFileExtensions` when set, else the list built from `fileExtensionFilters`. */
   getSkipFileExtensions: () => Effect.Effect<string[]>;
   /** Check if URLs should be normalized for deduplication */
   shouldNormalizeUrlsForDeduplication: () => Effect.Effect<boolean>;
@@ -1527,8 +1527,7 @@ export const makeSpiderConfig = (
     getMaxPages: () => Effect.succeed(config.maxPages),
     shouldFollowRedirects: () => Effect.succeed(config.followRedirects),
     shouldRespectNoFollow: () => Effect.succeed(config.respectNoFollow),
-    getSkipFileExtensions: () =>
-      Effect.succeed(config.skipFileExtensions ?? []),
+    getSkipFileExtensions: () => Effect.succeed([...skipExtensions]),
     shouldNormalizeUrlsForDeduplication: () =>
       Effect.succeed(config.normalizeUrlsForDeduplication),
     getConcurrency: () => Effect.succeed(config.concurrency),

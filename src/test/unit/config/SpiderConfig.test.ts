@@ -457,7 +457,6 @@ describe('SpiderConfig Service', () => {
         followRedirects: false,
         normalizeUrlsForDeduplication: true,
         enableResumability: true,
-        maxRequestsPerSecondPerDomain: 10,
         maxConcurrentWorkers: 4,
       };
 

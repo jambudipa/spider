@@ -171,8 +171,6 @@ method returns an `Effect` with no error and no requirements.
 | `shouldFollowRedirects()` | `boolean` | `followRedirects`. |
 | `shouldRespectNoFollow()` | `boolean` | `respectNoFollow`. |
 | `getSkipFileExtensions()` | `string[]` | The `skipFileExtensions` option, or `[]`. It does not return the list derived from `fileExtensionFilters`. |
-| `getMaxConcurrentRequests()` | `number` | `maxConcurrentRequests`. |
-| `getMaxRequestsPerSecondPerDomain()` | `number` | `maxRequestsPerSecondPerDomain`. |
 | `shouldNormalizeUrlsForDeduplication()` | `boolean` | `normalizeUrlsForDeduplication`. |
 | `getConcurrency()` | `number \| 'unbounded' \| 'inherit'` | `concurrency`. |
 | `getResultChannelCapacity()` | `number \| 'unbounded'` | `resultChannelCapacity`. |
@@ -258,8 +256,6 @@ is optional at the call site.
 | `requestDelayMs` | `number` | `1000` | Sleep in milliseconds before each fetch. |
 | `maxRobotsCrawlDelayMs` | `number` | `2000` | Upper bound in milliseconds on a `robots.txt` `Crawl-delay`. A longer published delay is capped to this value. |
 | `resultChannelCapacity` | `number \| 'unbounded'` | `'unbounded'` | Buffered `CrawlResult` slots between workers and your sink. A number from 1 to 1 000 000 makes workers wait when the buffer is full. See [backpressure](../how-to/backpressure.md). |
-| `maxConcurrentRequests` | `number` | `10` | Stored and returned by `getMaxConcurrentRequests()`. `SpiderService` does not read it. |
-| `maxRequestsPerSecondPerDomain` | `number` | `2` | Stored and returned by `getMaxRequestsPerSecondPerDomain()`. `SpiderService` does not read it. For rate limiting, see [middleware](./middleware.md). |
 
 ### Requests
 

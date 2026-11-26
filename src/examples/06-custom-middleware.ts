@@ -273,7 +273,6 @@ const config = makeSpiderConfig({
   // Note: Detailed logging handled by middleware, not config option
 
   // Configure rate limiting that middleware will handle
-  maxRequestsPerSecondPerDomain: 1,
 
   // Allow some variety in URL patterns
   customUrlFilters: [

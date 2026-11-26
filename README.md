@@ -463,8 +463,6 @@ See `src/examples/10-custom-logging.ts` for a complete example.
 |--------|------|---------|-------------|
 | `maxConcurrentWorkers` | `number` | `5` | Worker fibers per domain |
 | `concurrency` | `number \| 'unbounded' \| 'inherit'` | `4` | Inter-domain concurrency |
-| `maxConcurrentRequests` | `number` | `10` | Stored; the crawl does not read it (use `maxConcurrentWorkers` and `concurrency`) |
-| `maxRequestsPerSecondPerDomain` | `number` | `2` | Stored; the crawl does not read it (use `requestDelayMs`) |
 | `requestDelayMs` | `number` | `1000` | Base courtesy delay (ms) |
 | `maxRobotsCrawlDelayMs` | `number` | `2000` | Max robots.txt crawl-delay cap (ms) |
 | `resultChannelCapacity` | `number \| 'unbounded'` | `'unbounded'` | Buffered `CrawlResult` slots between workers and the sink. Set a positive integer to backpressure workers when the sink lags and keep heap flat under slow I/O sinks — see [docs/how-to/backpressure.md](./docs/how-to/backpressure.md). |

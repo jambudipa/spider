@@ -7,6 +7,7 @@
 import { describe, expect, it } from 'vitest';
 import type { SpiderLinkExtractionOptions } from '../../../lib/Spider/Spider.service.js';
 import type { IRateLimitMiddleware } from '../../../lib/api-facades.js';
+import type { SpiderConfigOptions } from '../../../lib/Config/SpiderConfig.service.js';
 
 describe('removed options', () => {
   it('should reject crawl options that the crawl does not read (bug 17)', () => {
@@ -28,5 +29,17 @@ describe('removed options', () => {
       maxConcurrentRequests: 5,
     };
     expect(config.maxRequestsPerSecondPerDomain).toBe(2);
+  });
+
+  it('should reject spider options that duplicate the worker and delay settings (bug 16)', () => {
+    const concurrent: Partial<SpiderConfigOptions> = {
+      // @ts-expect-error -- removed: use maxConcurrentWorkers and concurrency
+      maxConcurrentRequests: 10,
+    };
+    const perSecond: Partial<SpiderConfigOptions> = {
+      // @ts-expect-error -- removed: use requestDelayMs
+      maxRequestsPerSecondPerDomain: 2,
+    };
+    expect([concurrent, perSecond]).toHaveLength(2);
   });
 });

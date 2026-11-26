@@ -500,10 +500,6 @@ export interface SpiderConfigOptions {
    * Use fileExtensionFilters for more granular control.
    */
   readonly skipFileExtensions?: string[];
-  /** Intended cap on concurrent requests across all domains (default: 10). Not read by the crawl; stored only. */
-  readonly maxConcurrentRequests: number;
-  /** Intended per-domain requests-per-second cap (default: 2). Not read by the crawl; stored only. */
-  readonly maxRequestsPerSecondPerDomain: number;
   /**
    * Whether to normalize URLs for deduplication (default: true).
    * When enabled, URLs are normalized before checking for duplicates:
@@ -713,10 +709,6 @@ export interface SpiderConfigService {
   shouldRespectNoFollow: () => Effect.Effect<boolean>;
   /** Return the legacy `skipFileExtensions` list, or `[]`; not the extension list that the URL filter applies. */
   getSkipFileExtensions: () => Effect.Effect<string[]>;
-  /** Return the stored `maxConcurrentRequests` value; the crawl does not call this. */
-  getMaxConcurrentRequests: () => Effect.Effect<number>;
-  /** Return the stored `maxRequestsPerSecondPerDomain` value; the crawl does not call this. */
-  getMaxRequestsPerSecondPerDomain: () => Effect.Effect<number>;
   /** Check if URLs should be normalized for deduplication */
   shouldNormalizeUrlsForDeduplication: () => Effect.Effect<boolean>;
   /** Get the concurrency level for crawling multiple starting URLs */
@@ -1276,8 +1268,6 @@ export const makeSpiderConfig = (
     respectNoFollow: true,
     fileExtensionFilters: defaultFileExtensionFilters,
     technicalFilters: defaultTechnicalFilters,
-    maxConcurrentRequests: 10,
-    maxRequestsPerSecondPerDomain: 2,
     normalizeUrlsForDeduplication: true,
     enableResumability: false,
   };
@@ -1539,10 +1529,6 @@ export const makeSpiderConfig = (
     shouldRespectNoFollow: () => Effect.succeed(config.respectNoFollow),
     getSkipFileExtensions: () =>
       Effect.succeed(config.skipFileExtensions ?? []),
-    getMaxConcurrentRequests: () =>
-      Effect.succeed(config.maxConcurrentRequests),
-    getMaxRequestsPerSecondPerDomain: () =>
-      Effect.succeed(config.maxRequestsPerSecondPerDomain),
     shouldNormalizeUrlsForDeduplication: () =>
       Effect.succeed(config.normalizeUrlsForDeduplication),
     getConcurrency: () => Effect.succeed(config.concurrency),

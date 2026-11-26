@@ -217,7 +217,6 @@ const config = makeSpiderConfig({
 
   // Conservative crawling for stable demonstration
   maxConcurrentWorkers: 1,
-  maxRequestsPerSecondPerDomain: 1,
 });
 
 /** Provides scheduler, persistence, configuration, and crawler layers. */

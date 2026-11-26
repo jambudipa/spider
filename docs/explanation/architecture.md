@@ -69,7 +69,7 @@ A worker repeats one loop. It takes a task and asks the deduplicator to claim th
 
 The domain ends when its queue is empty and no worker is busy, or when `maxPages` is reached, or when a stop signal arrives. Exactly one `DomainComplete` event reports how it ended.
 
-Politeness lives in this loop. `requestDelayMs` is a wait inside each worker, not a rate for the whole domain, so a domain with five workers can send about five requests per delay period. The options `maxConcurrentRequests` and `maxRequestsPerSecondPerDomain` are part of `SpiderConfig`, but the crawl loop does not read them. To be gentler with a site, lower `maxConcurrentWorkers` or raise `requestDelayMs`.
+Politeness lives in this loop. `requestDelayMs` is a wait inside each worker, not a rate for the whole domain, so a domain with five workers can send about five requests per delay period. To be gentler with a site, lower `maxConcurrentWorkers` or raise `requestDelayMs`.
 
 ### The result channel
 

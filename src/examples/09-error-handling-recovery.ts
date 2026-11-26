@@ -349,7 +349,6 @@ const customConfig = makeSpiderConfig({
 
   // Worker configuration for error isolation
   maxConcurrentWorkers: 2, // Fewer workers to isolate errors
-  maxConcurrentRequests: 4, // Conservative request limits
 
   // Allow all types of responses for comprehensive error testing
   fileExtensionFilters: {

@@ -362,12 +362,10 @@ const config = makeSpiderConfig({
 
   // Worker configuration
   maxConcurrentWorkers: 4, // Multiple workers for monitoring
-  maxConcurrentRequests: 8, // Higher concurrency for worker stress testing
   // Note: Worker monitoring is built into the spider service
   // Configuration focuses on basic rate limiting and concurrency
 
   // Rate limiting to test worker queuing
-  maxRequestsPerSecondPerDomain: 3, // Allow some concurrency per domain
 
   // Allow various content types for comprehensive worker testing
   fileExtensionFilters: {

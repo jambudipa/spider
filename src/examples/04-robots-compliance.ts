@@ -144,7 +144,6 @@ const config = makeSpiderConfig({
 
   // Rate limiting settings
   requestDelayMs: 800, // Base delay between requests
-  maxRequestsPerSecondPerDomain: 1, // Very conservative rate
   maxConcurrentWorkers: 1, // Single worker for clear timing
 
   // Robots.txt compliance

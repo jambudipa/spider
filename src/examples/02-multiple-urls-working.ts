@@ -166,7 +166,6 @@ const config = makeSpiderConfig({
   ignoreRobotsTxt: false,
   userAgent: 'SpiderExample/1.0',
   maxConcurrentWorkers: 3,
-  maxConcurrentRequests: 6,
 });
 
 /** Supplies the composed runtime layer to the multi-URL program. */

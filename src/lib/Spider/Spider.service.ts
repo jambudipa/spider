@@ -323,7 +323,7 @@ const makeSpiderService = (config: SpiderConfigService) =>
       // `Layer.provide`) applies to every crawl. Only explicitly provided
       // references are captured: when none is, a logger provided around the
       // running crawl keeps working unchanged.
-      const buildContext = yield* Effect.context<never>();
+      const buildContext = yield* Effect.context();
       const explicitLoggers = buildContext.mapUnsafe.has(
         References.CurrentLoggers.key
       )

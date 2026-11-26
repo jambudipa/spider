@@ -204,6 +204,20 @@ done when its site finishes. After a stop, `spider.resume(key, sink,
 persistence)` crawls only what is still pending. Any `StatePersistence` works,
 including `FileStorageBackend`:
 
+<!-- snippet-check: context
+{
+  "before": [
+    "import { Effect, Sink } from 'effect'",
+    "import { CrawlResult, FileStorageBackend, SpiderService, SpiderStateKey } from '@jambudipa/spider'",
+    "declare const urls: string[]",
+    "declare const sink: Sink.Sink<void, CrawlResult>",
+    "declare const key: SpiderStateKey",
+    "export const program = Effect.gen(function* () {",
+    "const spider = yield* SpiderService"
+  ],
+  "after": ["})"]
+}
+-->
 ```typescript
 const persistence = new FileStorageBackend('./spider-state');
 yield* persistence.initialize();

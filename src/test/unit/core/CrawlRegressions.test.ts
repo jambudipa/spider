@@ -276,4 +276,19 @@ describe('crawl regressions (docs/bugs.md)', () => {
     expect(errors[0]?.details).toMatchObject({ domain: 'bug12.test' });
     expect(String(errors[0]?.details?.cause)).toContain('sink bug');
   });
+
+  it('should obey the robots.txt group for the configured user agent during a crawl (bug 6)', async () => {
+    serveSite({
+      '/robots.txt': 'User-agent: *\nDisallow: /\n\nUser-agent: MyBot\nDisallow: /secret',
+      '/': page('home', ['/a', '/secret']),
+      '/a': page('a'),
+      '/secret': page('secret'),
+    });
+    const { results, events } = await runCrawl('https://bug6.test/', {
+      ignoreRobotsTxt: false,
+      userAgent: 'MyBot/1.0',
+    });
+    expect(results.map((r) => (r._tag === 'ok' ? new URL(r.pageData.url).pathname : r.url)).sort()).toEqual(['/', '/a']);
+    expect(ofTag(events, 'RobotsBlocked').map((e) => e.url)).toEqual(['https://bug6.test/secret']);
+  });
 });

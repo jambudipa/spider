@@ -218,4 +218,35 @@ describe('RobotsService', () => {
       });
     });
   });
+
+  describe('own user-agent group (docs/bugs.md #6)', () => {
+    const body = [
+      'User-agent: *',
+      'Disallow: /private',
+      '',
+      'User-agent: MyBot',
+      'Disallow: /mybot-only',
+      'Allow: /private',
+    ].join('\n');
+
+    const checkAs = (url: string, userAgent: string) =>
+      runWithRobots(
+        Effect.gen(function* () {
+          const robots = yield* RobotsService;
+          return yield* robots.checkUrl(url, userAgent);
+        })
+      );
+
+    it('should apply the group named for the user agent instead of * when one matches', async () => {
+      serveRobots(body);
+      expect((await checkAs('https://example.com/mybot-only', 'MyBot/1.0')).allowed).toBe(false);
+      expect((await checkAs('https://example.com/private', 'MyBot/1.0')).allowed).toBe(true);
+    });
+
+    it('should fall back to the * group when no group names the user agent', async () => {
+      serveRobots(body);
+      expect((await checkAs('https://example.com/private', 'OtherBot/2.0')).allowed).toBe(false);
+      expect((await checkAs('https://example.com/mybot-only', 'OtherBot/2.0')).allowed).toBe(true);
+    });
+  });
 });

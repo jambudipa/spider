@@ -102,7 +102,8 @@ which is how the standard writes "allow everything".
 Patterns support the two standard wildcards: `*` matches any run of characters, and a final
 `$` anchors the pattern to the end of the path. Patterns are matched against the path plus
 the query string, so a rule such as `Disallow: /*?sort=` can target query variants. Spider
-reads the `User-agent: *` group; consecutive `User-agent` lines form one group.
+reads the group that names its user agent's product token (`MyBot` for `MyBot/1.0`), and the
+`User-agent: *` group only when no group names it. Consecutive `User-agent` lines form one group.
 
 ## What this means for you
 

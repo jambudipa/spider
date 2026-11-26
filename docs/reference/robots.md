@@ -37,8 +37,8 @@ class RobotsService {
 
 // Service shape
 {
-  checkUrl(urlString: string): Effect.Effect<RobotsCheck>;
-  getRules(domain: string): Effect.Effect<Option.Option<RobotsRules>>;
+  checkUrl(urlString: string, userAgent?: string): Effect.Effect<RobotsCheck>;
+  getRules(domain: string, userAgent?: string): Effect.Effect<Option.Option<RobotsRules>>;
 }
 ```
 
@@ -51,6 +51,7 @@ Returns the verdict for one URL. The effect never fails; every problem becomes a
 | Parameter | Type | Required | Contract |
 | --- | --- | --- | --- |
 | `urlString` | `string` | Yes | An absolute URL. |
+| `userAgent` | `string` | No | The agent to check for. The groups that name its product token apply; when none does, the `*` group applies. Default `'*'`. The crawl passes its resolved user agent. |
 
 The first check for an origin fetches `<origin>/robots.txt` with `globalThis.fetch`, without credentials, following redirects, with `accept: text/plain`.
 
@@ -67,7 +68,7 @@ For an `unavailable` outcome, `unavailableCause` holds the cause and a warning i
 
 Rule matching:
 
-- The parser reads only groups whose `User-agent` is `*`. Consecutive `User-agent` lines form one group, and a `User-agent` line after a rule line starts a new group.
+- The parser reads the groups whose `User-agent` matches the product token of `userAgent`, case-insensitively, and merges them. When none matches, it reads the `*` groups. Consecutive `User-agent` lines form one group, and a `User-agent` line after a rule line starts a new group.
 - `#` starts a comment. Directive names are case-insensitive.
 - An empty `Disallow:` adds no rule.
 - `Crawl-delay` is kept when it is a finite number of zero or more. The last valid value wins.
@@ -111,8 +112,9 @@ Returns the parsed rules for an origin from the cache. It does not fetch.
 | Parameter | Type | Required | Contract |
 | --- | --- | --- | --- |
 | `domain` | `string` | Yes | An origin URL such as `https://example.com`. A bare host name does not parse and gives `Option.none()`. |
+| `userAgent` | `string` | No | The agent whose rules to return, as for `checkUrl`. Default `'*'`. |
 
-**Returns:** `Option.some(rules)` when an earlier `checkUrl` for that origin got a 2xx body. `Option.none()` when the origin is not cached, or its outcome was 404, 410 or unavailable. The returned `userAgent` is `'*'`.
+**Returns:** `Option.some(rules)` when an earlier `checkUrl` for that origin got a 2xx body. `Option.none()` when the origin is not cached, or its outcome was 404, 410 or unavailable. The returned `userAgent` is the one passed in.
 
 ```ts
 import { Effect, Option } from 'effect';
@@ -168,7 +170,7 @@ type RobotsCheckReason =
 
 | Value | `allowed` | Meaning |
 | --- | --- | --- |
-| `'no-rules-published'` | `true` | The origin answered 404 or 410, or its `*` group has no rules. Also used for a URL that does not parse. |
+| `'no-rules-published'` | `true` | The origin answered 404 or 410, or the group that applies has no rules. Also used for a URL that does not parse. |
 | `'allowed-by-rule'` | `true` | A rule permits the URL, or no rule matches in a group that has rules. |
 | `'disallowed-by-rule'` | `false` | A `Disallow` rule wins. |
 | `'robots-unavailable'` | `false` | The rules could not be established. |
@@ -209,7 +211,7 @@ interface RobotsRules {
 | --- | --- | --- |
 | `rules` | `readonly RobotsRule[]` | Every non-empty `Allow` and `Disallow` rule of the matching groups, in publication order. |
 | `crawlDelay` | `number` | Seconds, when published. |
-| `userAgent` | `string` | The user agent the rules apply to. `getRules` always gives `'*'`. |
+| `userAgent` | `string` | The user agent the rules were parsed for. |
 
 ## RobotsRule
 

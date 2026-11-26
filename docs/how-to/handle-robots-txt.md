@@ -34,8 +34,10 @@ Before each fetch, a worker asks `RobotsService` about the URL. The service fetc
 | 2xx, a rule disallows the URL | `disallowed-by-rule` | refused |
 | any other status (5xx, 401, 403, 429, …), a network failure, or a body over 512 KiB | `robots-unavailable` | refused |
 
-The service reads only the `User-agent: *` group. A group that names only a specific agent
-does not apply.
+The crawl checks each URL as its own user agent. A group that names the user agent's product
+token (`MyBot` for `userAgent: 'MyBot/1.0'`) applies instead of the `User-agent: *` group, with
+its `Allow` and `Disallow` rules and its `Crawl-delay`. When no group names the agent, the `*`
+group applies.
 
 When a URL is refused, the worker skips it, emits a `RobotsBlockedEvent`, and moves on. When
 every URL on a domain is refused and none is fetched, the domain's `DomainCompleteEvent`

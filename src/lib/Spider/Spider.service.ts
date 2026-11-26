@@ -1467,7 +1467,7 @@ const makeSpiderService = (config: SpiderConfigService) =>
                       })
                     );
 
-                    const robotsCheck = yield* robots.checkUrl(task.url);
+                    const robotsCheck = yield* robots.checkUrl(task.url, userAgent);
 
                     yield* Effect.logDebug('robots.txt check complete').pipe(
                       Effect.annotateLogs({

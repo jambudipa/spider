@@ -1,4 +1,4 @@
-import { Chunk, Context, Effect, Layer, MutableHashMap, Option } from 'effect';
+import { Context, Effect, Layer, MutableHashMap, Option } from 'effect';
 import { RobotsTxtError } from '../errors/effect-errors.js';
 
 /**
@@ -31,8 +31,8 @@ export interface RobotsRule {
 /**
  * Parsed `robots.txt` rules for a specific user agent.
  *
- * {@link RobotsService} always parses for the `*` agent, so these rules come
- * from the `*` group only.
+ * The rules come from the groups that name the agent's product token, or
+ * from the `*` groups when no group names it.
  *
  * Rules are kept in publication order and matched by longest-pattern
  * precedence, so both `Allow` and `Disallow` are retained.
@@ -130,18 +130,33 @@ const compilePattern = (pattern: string): ((path: string) => boolean) => {
 };
 
 /**
+ * Reduces a `User-Agent` header to its product token, which is what a
+ * `robots.txt` group names: `MyBot/1.0 (+https://x)` becomes `mybot`.
+ *
+ * @internal
+ */
+const productToken = (userAgent: string): string =>
+  userAgent.trim().split(/[\s/]/)[0]?.toLowerCase() ?? '';
+
+/**
  * Parses a `robots.txt` body into the rules that apply to `userAgent`.
  *
- * Consecutive `User-agent` lines form a single group. An empty `Disallow:`
- * contributes no rule, which is how the standard spells "permit everything".
+ * Consecutive `User-agent` lines form a single group. Following RFC 9309, the
+ * groups that name the agent's product token apply, merged; only when none
+ * does do the `*` groups apply. An empty `Disallow:` contributes no rule,
+ * which is how the standard spells "permit everything".
  *
  * @internal
  */
 const parseRobotsTxt = (content: string, userAgent = '*'): RobotsRules => {
-  const wanted = userAgent.toLowerCase();
-  let rules = Chunk.empty<RobotsRule>();
-  let crawlDelay = Option.none<number>();
-  let inGroup = false;
+  const wanted = productToken(userAgent);
+  type Group = {
+    agents: string[];
+    rules: RobotsRule[];
+    crawlDelay: Option.Option<number>;
+  };
+  const groups: Group[] = [];
+  let current: Group | undefined;
   let groupHasRules = false;
 
   for (const rawLine of content.split('\n')) {
@@ -156,22 +171,22 @@ const parseRobotsTxt = (content: string, userAgent = '*'): RobotsRules => {
 
     if (directive === 'user-agent') {
       // A `User-agent` line after any rule line starts a fresh group.
-      if (groupHasRules) {
-        inGroup = false;
+      if (current === undefined || groupHasRules) {
+        current = { agents: [], rules: [], crawlDelay: Option.none() };
+        groups.push(current);
         groupHasRules = false;
       }
-      const agent = value.toLowerCase();
-      if (agent === '*' || agent === wanted) inGroup = true;
+      current.agents.push(value.toLowerCase());
       continue;
     }
 
-    if (!inGroup) continue;
+    if (current === undefined) continue;
     groupHasRules = true;
 
     if (directive === 'disallow' || directive === 'allow') {
       // An empty `Disallow:` permits everything — it contributes no rule.
       if (value) {
-        rules = Chunk.append(rules, {
+        current.rules.push({
           kind: directive === 'allow' ? 'allow' : 'disallow',
           path: value,
           matches: compilePattern(value),
@@ -180,13 +195,21 @@ const parseRobotsTxt = (content: string, userAgent = '*'): RobotsRules => {
     } else if (directive === 'crawl-delay') {
       const parsed = Number(value);
       if (Number.isFinite(parsed) && parsed >= 0) {
-        crawlDelay = Option.some(parsed);
+        current.crawlDelay = Option.some(parsed);
       }
     }
   }
 
+  const named =
+    wanted !== '' && wanted !== '*'
+      ? groups.filter((g) => g.agents.includes(wanted))
+      : [];
+  const applicable =
+    named.length > 0 ? named : groups.filter((g) => g.agents.includes('*'));
+  const crawlDelay = Option.firstSomeOf(applicable.map((g) => g.crawlDelay));
+
   return {
-    rules: Chunk.toReadonlyArray(rules),
+    rules: applicable.flatMap((g) => g.rules),
     userAgent,
     ...(Option.isSome(crawlDelay) ? { crawlDelay: crawlDelay.value } : {}),
   };
@@ -249,8 +272,8 @@ const decidePath = (
  * - Follows the Robots Exclusion Standard (RFC 9309)
  * - Supports `User-agent`, `Allow`, `Disallow`, and `Crawl-delay`
  * - Supports the `*` and `$` path wildcards
- * - Applies only the wildcard (`*`) user-agent group; a group that names
- *   the spider's own user agent is ignored
+ * - Applies the group that names the caller's user agent (its product
+ *   token, such as `MyBot` for `MyBot/1.0`), or the `*` group when none does
  *
  * @example
  * ```typescript
@@ -377,7 +400,10 @@ export class RobotsService extends Context.Service<RobotsService>()(
       };
 
       return {
-        checkUrl: (urlString: string): Effect.Effect<RobotsCheck> =>
+        checkUrl: (
+          urlString: string,
+          userAgent = '*'
+        ): Effect.Effect<RobotsCheck> =>
           Effect.gen(function* () {
             const parsedUrls = parseUrlSafely(urlString);
 
@@ -407,10 +433,10 @@ export class RobotsService extends Context.Service<RobotsService>()(
             }
 
             const rules = yield* Effect.try(() =>
-              parseRobotsTxt(outcome.body)
+              parseRobotsTxt(outcome.body, userAgent)
             ).pipe(
               Effect.orElseSucceed(
-                (): RobotsRules => ({ rules: [], userAgent: '*' })
+                (): RobotsRules => ({ rules: [], userAgent })
               )
             );
 
@@ -434,7 +460,10 @@ export class RobotsService extends Context.Service<RobotsService>()(
             };
           }),
 
-        getRules: (domain: string): Effect.Effect<Option.Option<RobotsRules>> =>
+        getRules: (
+          domain: string,
+          userAgent = '*'
+        ): Effect.Effect<Option.Option<RobotsRules>> =>
           Effect.sync(() => {
             const cacheKey = Option.liftThrowable(() =>
               new URL(domain).toString()
@@ -443,7 +472,7 @@ export class RobotsService extends Context.Service<RobotsService>()(
             return MutableHashMap.get(robotsCache, cacheKey.value).pipe(
               Option.flatMap((outcome) =>
                 outcome.status === 'published'
-                  ? Option.some(parseRobotsTxt(outcome.body))
+                  ? Option.some(parseRobotsTxt(outcome.body, userAgent))
                   : Option.none()
               )
             );

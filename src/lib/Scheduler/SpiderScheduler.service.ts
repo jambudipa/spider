@@ -35,8 +35,9 @@ export class SpiderStateKey extends Schema.Class<SpiderStateKey>(
 /**
  * A crawl request with priority and metadata for scheduling.
  *
- * Requests are processed in priority order (higher numbers first),
- * with FIFO ordering within the same priority level.
+ * The live queue is FIFO: `priority` does not reorder requests as they are
+ * enqueued. Only restoring saved state (`restoreFromState`, `restore`) uses it, sorting the restored requests
+ * highest first before it re-enqueues them.
  *
  * @group Data Types
  * @public
@@ -50,7 +51,7 @@ export class PriorityRequest extends Schema.Class<PriorityRequest>(
     depth: Schema.Number,
     fromUrl: Schema.optional(Schema.String),
   }),
-  /** Priority level (higher numbers processed first) */
+  /** Priority level; read only when restoring saved state (higher first) */
   priority: Schema.Number,
   /** When this request was created */
   timestamp: Schema.Date,
@@ -119,10 +120,10 @@ export interface StatePersistence {
 /**
  * Manages request scheduling, prioritization, and state persistence for web crawling.
  *
- * The SpiderSchedulerService provides a priority-based request queue with optional persistence
+ * The SpiderSchedulerService provides a FIFO request queue with optional persistence
  * capabilities. It handles:
  * - Request deduplication via fingerprinting
- * - Priority-based scheduling (higher numbers processed first)
+ * - First-in, first-out scheduling; `priority` only orders a restored queue
  * - State persistence for resumable crawling
  * - Atomic state operations
  *

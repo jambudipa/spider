@@ -41,7 +41,7 @@ A powerful, Effect-based web crawling framework for modern TypeScript applicatio
 - ✅ **Core Functionality**: All web scraping scenarios working
 - ✅ **Type Safety**: Full TypeScript compilation without errors
 - ✅ **Build System**: Package builds successfully for distribution
-- ✅ **Test Suite**: 523 tests passing (44 test files, one todo test)
+- ✅ **Test Suite**: 433 unit and integration tests passing (29 files); 15 live scenario files run in CI
 - ✅ **Code Quality**: Strict ESLint and Effect checks pass with zero diagnostics
 
 ## ✨ Key Features
@@ -80,7 +80,7 @@ const program = Effect.gen(function* () {
   const spider = yield* SpiderService
   
   // Set up result collection
-  const collectSink = Sink.forEach<CrawlResult>(result =>
+  const collectSink = Sink.forEach((result: CrawlResult) =>
     Effect.sync(() => {
       if (CrawlResult.isOk(result)) {
         console.log(`Found: ${result.pageData.title}`)
@@ -164,13 +164,9 @@ const config = makeSpiderConfig({
   maxPages: 1000,
   ignoreRobotsTxt: false,
 
-  // Rate limiting
+  // Politeness and concurrency
   requestDelayMs: 2000,
-  maxConcurrentRequests: 3,
-  maxRequestsPerSecondPerDomain: 1,
-
-  // Content handling
-  followRedirects: true,
+  maxConcurrentWorkers: 3,
 
   // User agent
   userAgent: 'MyBot/1.0'
@@ -179,127 +175,75 @@ const config = makeSpiderConfig({
 
 ### Middleware System
 
-Add custom processing with middleware:
+`MiddlewareManager` runs an ordered array of `SpiderMiddleware` values over a
+`SpiderRequest` or `SpiderResponse`. `SpiderService` does not run this
+pipeline, and `makeSpiderConfig` has no `middleware` option, so you run it
+yourself where your code builds or handles requests:
 
 ```typescript
-import { 
-  SpiderService, 
+import { Effect, Layer, Option } from 'effect';
+import {
   MiddlewareManager,
-  LoggingMiddleware,
-  RateLimitMiddleware,
-  UserAgentMiddleware 
+  UserAgentMiddleware,
+  type SpiderRequest,
 } from '@jambudipa/spider';
 
-const middlewares = new MiddlewareManager()
-  .use(new LoggingMiddleware({ level: 'info' }))
-  .use(new RateLimitMiddleware({ delay: 1000 }))
-  .use(new UserAgentMiddleware({ 
-    userAgent: 'MyBot/1.0 (+https://example.com/bot)' 
-  }));
+export const prepare = (request: SpiderRequest) =>
+  Effect.gen(function* () {
+    const manager = yield* MiddlewareManager;
+    const userAgent = yield* UserAgentMiddleware;
+    const middlewares = [userAgent.create('MyBot/1.0 (+https://example.com/bot)')];
 
-// Use with spider configuration
-const config = makeSpiderConfig({
-  middleware: middlewares
-});
+    const outgoing = yield* manager.processRequest(request, middlewares);
+    return Option.getOrUndefined(outgoing.headers);
+  }).pipe(
+    Effect.provide(Layer.mergeAll(MiddlewareManager.layer, UserAgentMiddleware.layer))
+  );
 ```
+
+See the [middleware reference](./docs/reference/middleware.md) for the
+rate-limit, logging and statistics middleware.
 
 ### Resumable Scraping
 
-Resume interrupted scraping sessions:
+`ResumabilityService` saves and restores `SpiderState` snapshots through a
+storage backend. `spider.crawl` does not save state for you, and
+`spider.resume` does not crawl a saved state's pending requests, so your
+application saves a snapshot after each unit of work and, on restart, crawls
+only what is still pending.
 
-```typescript
-import { 
-  CrawlResult,
-  makeSpiderConfig,
-  ResumabilityService,
-  SpiderConfig,
-  SpiderEventSinkNoop,
-  SpiderSchedulerService,
-  SpiderService,
-  SpiderStateKey,
-} from '@jambudipa/spider';
-import { Effect, Layer, Sink } from 'effect';
-
-// Enable resumability in config
-const config = makeSpiderConfig({ enableResumability: true, maxPages: 50 });
-
-const collectSink = Sink.forEach<CrawlResult>(result =>
-  Effect.sync(() => {
-    if (CrawlResult.isOk(result)) console.log(`Scraped: ${result.pageData.url}`)
-  })
-);
-
-// Initial crawl — saves state automatically
-const startCrawl = Effect.gen(function* () {
-  const spider = yield* SpiderService;
-  yield* spider.crawl('https://example.com', collectSink);
-}).pipe(
-  Effect.provide(
-    SpiderService.layer.pipe(
-      Layer.provideMerge(
-        Layer.mergeAll(
-          ResumabilityService.layer,
-          SpiderSchedulerService.layer,
-          SpiderConfig.layerWith(config),
-          SpiderEventSinkNoop,
-        ),
-      ),
-    ),
-  ),
-);
-
-// Resume a previous session
-const resumeCrawl = Effect.gen(function* () {
-  const spider = yield* SpiderService;
-  const stateKey = new SpiderStateKey({
-    id: 'my-crawl-session',
-    timestamp: new Date('2024-01-01'),
-    name: 'Example Crawl',
-  });
-  yield* spider.resume(stateKey, collectSink);
-}).pipe(
-  Effect.provide(
-    SpiderService.layer.pipe(
-      Layer.provideMerge(
-        Layer.mergeAll(
-          ResumabilityService.layer,
-          SpiderSchedulerService.layer,
-          SpiderConfig.layerWith(config),
-          SpiderEventSinkNoop,
-        ),
-      ),
-    ),
-  ),
-);
-```
-
-See `src/examples/07-resumability-demo.ts` for a complete example with `FileStorageBackend`.
+Follow [How to save and resume crawl progress](./docs/how-to/resumable-operations.md)
+for the complete pattern, and see `src/examples/07-resumability-demo.ts`.
 
 ### Link Extraction
 
-Extract and process links from pages:
+`LinkExtractorService.extractLinks` reads raw URL strings out of an HTML
+string. Resolve and filter them yourself:
 
 ```typescript
 import { Effect } from 'effect';
 import { LinkExtractorService } from '@jambudipa/spider';
 
+const html = `
+  <div class="content"><a href="/articles/1">One</a><a href="#top">Top</a></div>
+  <form action="/search"></form>
+`;
+
 const program = Effect.gen(function* () {
-  const linkExtractor = yield* LinkExtractorService;
-  
-  const result = yield* linkExtractor.extractLinks({
-    html: '<html>...</html>',
-    baseUrl: 'https://example.com',
-    filters: {
-      allowedDomains: ['example.com', 'sub.example.com'],
-      excludePatterns: ['/admin', '/private']
-    }
+  const extractor = yield* LinkExtractorService;
+
+  const result = yield* extractor.extractLinks(html, {
+    restrictCss: ['.content a'],
+    attrs: ['href'],
   });
-  
-  console.log(`Found ${result.links.length} links`);
-  return result;
-}).pipe(
-  Effect.provide(LinkExtractorService.layer)
-);
+  // result.links: ['/articles/1', '#top']
+
+  const allowed = new Set(['example.com', 'sub.example.com']);
+  return result.links
+    .map((link) => new URL(link, 'https://example.com'))
+    .filter((url) => allowed.has(url.hostname) && !url.pathname.startsWith('/admin'))
+    .map((url) => url.href);
+}).pipe(Effect.provide(LinkExtractorService.layer));
 ```
 
 ### Interaction-Driven Discovery (v0.15+)
@@ -390,7 +334,7 @@ declaration and asking as a signed-in user asks a different question.
 ### Core Services
 
 - **SpiderService**: Main spider service for web crawling
-- **SpiderSchedulerService**: Manages crawling queue and prioritisation
+- **SpiderSchedulerService**: Manages the FIFO crawl queue and its saved state
 - **LinkExtractorService**: Extracts and filters links from HTML content
 - **InteractionDiscoveryService**: Discovers identities that only exist after an interaction
 - **ResumabilityService**: Handles state persistence and resumption
@@ -413,7 +357,6 @@ declaration and asking as a signed-in user asks a different question.
 
 - **FileStorageBackend**: File-based state storage
 - **PostgresStorageBackend**: PostgreSQL storage (requires database)
-- **RedisStorageBackend**: Redis storage (requires Redis server)
 
 ## Logging and Observability
 
@@ -446,23 +389,26 @@ const myLogger = Logger.make(({ logLevel, message, fiber, date }) => {
   }));
 });
 
-const loggingLayer = SpiderService.layer.pipe(
-  Layer.provide(
+const spiderLayer = SpiderService.layer.pipe(
+  Layer.provide(Layer.mergeAll(SpiderConfig.layer, SpiderEventSinkNoop)),
+);
+
+// Provide the logger at the outermost level. Inside SpiderService.layer's
+// Layer.provide it would not reach the crawl's log records.
+program.pipe(
+  Effect.provide(spiderLayer),
+  Effect.provide(
     Layer.mergeAll(
-      SpiderConfig.layer,
-      SpiderEventSinkNoop,
       Logger.layer([myLogger]),
       Layer.succeed(References.MinimumLogLevel, 'Info'),
     ),
   ),
 );
-
-program.pipe(Effect.provide(loggingLayer));
 ```
 
 ### 2. Domain events (`SpiderEventSink`)
 
-Typed lifecycle and progress signals — `SpiderStart`, `SpiderComplete`, `SpiderError`, `DomainStart`, `DomainComplete`, `PageScraped` — are emitted to a `SpiderEventSink`. The default sink (`SpiderEventSinkNoop`) discards them. Subscribe by providing your own:
+Typed lifecycle and progress signals — `SpiderStart`, `SpiderComplete`, `DomainStart`, `DomainComplete`, `PageScraped` and others — are emitted to a `SpiderEventSink`. (`SpiderError` is declared in the union, but the crawl does not emit it.) The default sink (`SpiderEventSinkNoop`) discards them. Subscribe by providing your own:
 
 <!-- snippet-check: context
 {
@@ -499,11 +445,11 @@ See `src/examples/10-custom-logging.ts` for a complete example.
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
 | `ignoreRobotsTxt` | `boolean` | `false` | Skip robots.txt checks |
-| `maxDepth` | `number` | — | Maximum BFS depth from start URL |
-| `maxPages` | `number` | — | Hard page cap per domain |
+| `maxDepth` | `number` | — | Maximum BFS depth from start URL; `0` means unlimited |
+| `maxPages` | `number` | — | Hard page cap per domain; `0` means unlimited |
 | `userAgent` | `string` | `'JambudipaSpider/1.0'` | Default user agent string |
-| `followRedirects` | `boolean` | `true` | Follow HTTP redirects |
-| `respectNoFollow` | `boolean` | `true` | Honour `rel="nofollow"` |
+| `followRedirects` | `boolean` | `true` | Stored; the crawl does not read it |
+| `respectNoFollow` | `boolean` | `true` | Stored; the crawl does not read it |
 | `enableResumability` | `boolean` | `false` | Enable crawl state persistence |
 | `allowedDomains` | `string[]` | — | Restrict crawling to these domains |
 | `blockedDomains` | `string[]` | — | Never crawl these domains |
@@ -517,8 +463,8 @@ See `src/examples/10-custom-logging.ts` for a complete example.
 |--------|------|---------|-------------|
 | `maxConcurrentWorkers` | `number` | `5` | Worker fibers per domain |
 | `concurrency` | `number \| 'unbounded' \| 'inherit'` | `4` | Inter-domain concurrency |
-| `maxConcurrentRequests` | `number` | `10` | Total concurrent requests |
-| `maxRequestsPerSecondPerDomain` | `number` | `2` | Per-domain rate cap |
+| `maxConcurrentRequests` | `number` | `10` | Stored; the crawl does not read it (use `maxConcurrentWorkers` and `concurrency`) |
+| `maxRequestsPerSecondPerDomain` | `number` | `2` | Stored; the crawl does not read it (use `requestDelayMs`) |
 | `requestDelayMs` | `number` | `1000` | Base courtesy delay (ms) |
 | `maxRobotsCrawlDelayMs` | `number` | `2000` | Max robots.txt crawl-delay cap (ms) |
 | `resultChannelCapacity` | `number \| 'unbounded'` | `'unbounded'` | Buffered `CrawlResult` slots between workers and the sink. Set a positive integer to backpressure workers when the sink lags and keep heap flat under slow I/O sinks — see [docs/how-to/backpressure.md](./docs/how-to/backpressure.md). |
@@ -693,15 +639,25 @@ makeSpiderConfig({
 To abort a running crawl programmatically, pass a `Deferred<void>` via `crawl()` options. Requires `stopMode: 'interrupt'` in the config.
 
 ```typescript
-import { Deferred, Effect, Fiber, Layer } from 'effect';
-import { makeSpiderConfig, SpiderConfig, SpiderEventSinkNoop, SpiderService } from '@jambudipa/spider';
+import { Deferred, Effect, Fiber, Layer, Sink } from 'effect';
+import {
+  CrawlResult,
+  makeSpiderConfig,
+  SpiderConfig,
+  SpiderEventSinkNoop,
+  SpiderService,
+} from '@jambudipa/spider';
+
+const sink = Sink.forEach((result: CrawlResult) =>
+  Effect.log(CrawlResult.isOk(result) ? result.pageData.url : result.url)
+);
 
 const program = Effect.gen(function* () {
   const stopSignal = yield* Deferred.make<void>();
   const spider = yield* SpiderService;
 
   // Fork so we can resolve the stop signal concurrently
-  const crawlFiber = yield* Effect.fork(
+  const crawlFiber = yield* Effect.forkChild(
     spider.crawl(['https://example.com'], sink, { externalStopSignal: stopSignal })
   );
 
@@ -797,10 +753,10 @@ Key contract points:
 Fetch errors are surfaced as `CrawlResultError` values inside the sink — they do not fail the Effect channel. Inspect `result.error.kind` (a `PageFetchErrorKind`) to branch on the failure type:
 
 ```typescript
-import { CrawlResult } from '@jambudipa/spider';
+import { CrawlResult, SpiderService } from '@jambudipa/spider';
 import { Effect, Sink } from 'effect';
 
-const collectSink = Sink.forEach<CrawlResult>(result =>
+const collectSink = Sink.forEach((result: CrawlResult) =>
   Effect.sync(() => {
     if (CrawlResult.isOk(result)) {
       console.log(`OK: ${result.pageData.title}`);
@@ -835,59 +791,42 @@ See `src/examples/09-error-handling-recovery.ts` for a full example.
 
 ### Custom Middleware
 
-Create custom middleware for specific needs:
+A middleware is a plain object with optional hooks. Run it through
+`MiddlewareManager` as shown in [Middleware System](#middleware-system):
 
 ```typescript
-import { SpiderMiddleware, SpiderRequest, SpiderResponse } from '@jambudipa/spider';
 import { Effect } from 'effect';
+import type { SpiderMiddleware } from '@jambudipa/spider';
 
-class CustomAuthMiddleware implements SpiderMiddleware {
-  constructor(private apiKey: string) {}
-  
-  processRequest(request: SpiderRequest): Effect.Effect<SpiderRequest, never> {
-    return Effect.succeed({
-      ...request,
-      headers: {
-        ...request.headers,
-        'Authorization': `Bearer ${this.apiKey}`
-      }
-    });
-  }
-  
-  processResponse(response: SpiderResponse): Effect.Effect<SpiderResponse, never> {
-    return Effect.succeed(response);
-  }
-}
-
-// Use in middleware chain
-const middlewares = new MiddlewareManager()
-  .use(new CustomAuthMiddleware('your-api-key'));
+export const authMiddleware = (apiKey: string): SpiderMiddleware => ({
+  processRequest: (request) =>
+    Effect.succeed(request.withHeaders({ Authorization: `Bearer ${apiKey}` })),
+  processResponse: (response) => Effect.succeed(response),
+});
 ```
 
-### Performance Monitoring
+### Worker Health Monitoring
 
-Monitor scraping performance:
+`WorkerHealthMonitor` tracks worker records that you report and logs the ones
+that stop reporting. The crawl loop has its own stale-worker check and does not
+use this service.
 
 ```typescript
+import { Effect } from 'effect';
 import { WorkerHealthMonitor } from '@jambudipa/spider';
 
 const program = Effect.gen(function* () {
-  const healthMonitor = yield* WorkerHealthMonitor;
-  
-  // Start monitoring
-  yield* healthMonitor.startMonitoring();
-  
-  // Your scraping code here...
-  
-  // Get health metrics
-  const metrics = yield* healthMonitor.getMetrics();
-  
-  console.log('Performance metrics:', {
-    requestsPerMinute: metrics.requestsPerMinute,
-    averageResponseTime: metrics.averageResponseTime,
-    errorRate: metrics.errorRate
-  });
+  const monitor = yield* WorkerHealthMonitor;
+  yield* Effect.forkChild(monitor.startMonitoring);
+
+  yield* monitor.recordActivity('worker-1', 'example.com', { fetchStart: true });
+  // … do the work …
+  const stuck = yield* monitor.getStuckWorkers;
+  console.log(`Stuck workers: ${stuck.length}`);
+  yield* monitor.removeWorker('worker-1');
 });
+
+Effect.runPromise(program.pipe(Effect.provide(WorkerHealthMonitor.layer)));
 ```
 
 ## Development
@@ -899,8 +838,8 @@ npm install
 # Build the package
 npm run build
 
-# Run tests (all scenarios)
-npm test
+# Run the unit and integration tests once (bare `npm test` starts watch mode)
+npm test -- --run src/test/unit src/test/integration
 
 # Run tests with coverage
 npm run test:coverage

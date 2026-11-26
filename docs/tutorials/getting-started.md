@@ -39,7 +39,7 @@ mkdir my-first-spider
 cd my-first-spider
 npm init -y
 npm pkg set type=module
-npm install @jambudipa/spider effect@4.0.0-rc.112
+npm install @jambudipa/spider effect@^4.1.6
 npm install -D tsx typescript @types/node
 ```
 

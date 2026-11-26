@@ -22,7 +22,7 @@ No other subpath is exported. Node.js `^22.19.0 || ^24.0.0 || >=26.0.0` is requi
 
 | Peer dependency | Version range |
 | --- | --- |
-| `effect` | `4.0.0-rc.112` |
+| `effect` | `^4.1.6` |
 | `cheerio` | `^1.1.2` |
 | `domhandler` | `^5.0.3` |
 | `tough-cookie` | `^6.0.0` |

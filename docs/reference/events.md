@@ -45,6 +45,7 @@ The service tag for the event sink. Its key is `'@jambudipa/spider/SpiderEventSi
 its service shape is [`SpiderEventSinkService`](#spidereventsinkservice). `SpiderService`
 requires it.
 
+<!-- snippet-check: skip signature shorthand: abbreviated Context.Service header without the service key -->
 ```ts
 class SpiderEventSink extends Context.Service<SpiderEventSink, SpiderEventSinkService>() {}
 ```

@@ -23,6 +23,7 @@ sources: [src/lib/Scraper/Scraper.service.ts]
 Fetches and parses a single page. Its tag key is `'@jambudipa.io/ScraperService'`. It
 does not extract links; that is the job of the [link extractor](./link-extractor.md).
 
+<!-- snippet-check: skip signature shorthand: the { make } field names an internal value -->
 ```ts
 class ScraperService extends Context.Service<ScraperService>()(
   '@jambudipa.io/ScraperService',

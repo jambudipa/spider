@@ -19,6 +19,7 @@ page bodies.
 
 `src/lib/Spider/Spider.service.ts:602-608`:
 
+<!-- snippet-check: skip working-note code excerpt or diff fragment, not a complete program -->
 ```typescript
 const resultChannel = yield* Effect.acquireRelease(
   Queue.unbounded<CrawlResult>(),
@@ -105,6 +106,7 @@ Heap stays flat because only `n` results are ever live.
 In `src/lib/Config/SpiderConfig.service.ts:312` after the existing
 `concurrency` / `maxConcurrentWorkers` options:
 
+<!-- snippet-check: skip working-note code excerpt or diff fragment, not a complete program -->
 ```typescript
 /**
  * Maximum number of buffered `CrawlResult` values between worker fibers
@@ -130,12 +132,14 @@ readonly resultChannelCapacity: number | 'unbounded';
 ```
 
 Add the default in `Spider.defaults.ts`:
+<!-- snippet-check: skip working-note code excerpt or diff fragment, not a complete program -->
 ```typescript
 resultChannelCapacity: 'unbounded',
 ```
 
 Add the getter in `SpiderConfig.service.ts` alongside the existing
 `getConcurrency` / `getMaxConcurrentWorkers`:
+<!-- snippet-check: skip working-note code excerpt or diff fragment, not a complete program -->
 ```typescript
 getResultChannelCapacity: () => Effect.succeed(config.resultChannelCapacity),
 ```
@@ -144,6 +148,7 @@ getResultChannelCapacity: () => Effect.succeed(config.resultChannelCapacity),
 
 In `Spider.service.ts:602-605`:
 
+<!-- snippet-check: skip working-note code excerpt or diff fragment, not a complete program -->
 ```typescript
 // Before:
 const resultChannel = yield* Effect.acquireRelease(

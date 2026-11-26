@@ -232,6 +232,7 @@ const program = Effect.gen(function* () {
 The Effect service key for the engine. Its identifier is `'@jambudipa.io/BrowserEngine'`.
 Its `make` effect is `makeBrowserEngine()` with the default configuration.
 
+<!-- snippet-check: skip signature shorthand: abbreviated Context.Service header without the service key -->
 ```ts
 class BrowserEngineService extends Context.Service<
   BrowserEngineService,

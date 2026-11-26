@@ -29,6 +29,7 @@ sources: [src/lib/Scheduler/SpiderScheduler.service.ts]
 
 An Effect service. Service key: `@jambudipa/spiderSchedulerService`.
 
+<!-- snippet-check: skip signature shorthand: service shape written as a bare object type -->
 ```ts
 class SpiderSchedulerService {
   static readonly layer: Layer.Layer<SpiderSchedulerService>;

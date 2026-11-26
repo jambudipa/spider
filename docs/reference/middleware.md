@@ -202,6 +202,7 @@ export const annotate = (response: SpiderResponse, pageData: PageData): SpiderRe
 
 An Effect service that runs a middleware array. Service key: `@jambudipa.io/MiddlewareManager`.
 
+<!-- snippet-check: skip signature shorthand: service shape written as a bare object type -->
 ```ts
 class MiddlewareManager {
   static readonly layer: Layer.Layer<MiddlewareManager>;

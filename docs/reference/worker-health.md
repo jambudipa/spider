@@ -23,6 +23,7 @@ sources: [src/lib/WorkerHealth/WorkerHealthMonitor.service.ts, src/lib/Spider/Sp
 A service tag with key `'@jambudipa.io/WorkerHealthMonitor'`. Each layer builds a new,
 isolated registry of workers.
 
+<!-- snippet-check: skip signature shorthand: uses … placeholders -->
 ```ts
 class WorkerHealthMonitor extends Context.Service<WorkerHealthMonitor, {
   readonly recordActivity: (

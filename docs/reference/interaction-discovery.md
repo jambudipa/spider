@@ -206,6 +206,7 @@ The sweep runs these steps:
 The Effect service key. Its identifier is `'@jambudipa.io/InteractionDiscoveryService'`.
 The service has no dependencies and no configuration.
 
+<!-- snippet-check: skip signature shorthand: abbreviated Context.Service header without the service key -->
 ```ts
 class InteractionDiscoveryService extends Context.Service<InteractionDiscoveryService>() {
   static readonly layer: Layer.Layer<InteractionDiscoveryService>;

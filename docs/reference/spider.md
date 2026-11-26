@@ -44,6 +44,7 @@ yourself; the spider creates them.
 
 The main crawler service. Its tag key is `'@jambudipa/spider'`.
 
+<!-- snippet-check: skip signature shorthand: the { make } field names an internal value -->
 ```ts
 class SpiderService extends Context.Service<SpiderService>()('@jambudipa/spider', { make }) {
   static readonly layer: Layer.Layer<SpiderService, never, SpiderConfig | SpiderEventSink>

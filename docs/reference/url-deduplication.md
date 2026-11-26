@@ -81,6 +81,7 @@ The seen-URL set that the spider uses inside each domain crawl. Its tag key is
 `'@jambudipa.io/UrlDeduplicatorService'`. A semaphore with one permit serialises every
 method.
 
+<!-- snippet-check: skip signature shorthand: the { make } field names an internal value -->
 ```ts
 class UrlDeduplicatorService extends Context.Service<UrlDeduplicatorService>()(
   '@jambudipa.io/UrlDeduplicatorService',

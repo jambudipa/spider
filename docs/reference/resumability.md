@@ -91,6 +91,7 @@ const config: ResumabilityConfig = {
 
 An Effect service. Service key: `@jambudipa.io/ResumabilityService`. The service starts unconfigured. Every method except `configure` and `reconfigure` fails with `ResumabilityError` until `configure` succeeds.
 
+<!-- snippet-check: skip signature shorthand: service shape written as a bare object type -->
 ```ts
 class ResumabilityService {
   static readonly layer: Layer.Layer<ResumabilityService>;
@@ -263,6 +264,7 @@ export const persistOne = Effect.gen(function* () {
 
 A `StorageBackend` that writes JSON files. It implements every optional method.
 
+<!-- snippet-check: skip signature shorthand: member summary of a class, not its full declaration -->
 ```ts
 class FileStorageBackend implements StorageBackend {
   constructor(baseDir: string);
@@ -359,6 +361,7 @@ const db: DatabaseClientInterface = {
 
 A `StorageBackend` that stores state in PostgreSQL. It implements every optional method.
 
+<!-- snippet-check: skip signature shorthand: member summary of a class, not its full declaration -->
 ```ts
 class PostgresStorageBackend implements StorageBackend {
   constructor(db: DatabaseClientInterface, config?: PostgresStorageConfig);
@@ -429,6 +432,7 @@ The values go into SQL text without quoting. Use values that are valid unquoted 
 
 A `PersistenceStrategy` that saves the complete `resultingState` on every operation.
 
+<!-- snippet-check: skip signature shorthand: member summary of a class, not its full declaration -->
 ```ts
 class FullStatePersistence implements PersistenceStrategy {
   constructor(backend: StorageBackend);
@@ -456,6 +460,7 @@ export const hasState = (key: SpiderStateKey) =>
 
 A `PersistenceStrategy` that saves only `operation.delta` and rebuilds state by replay.
 
+<!-- snippet-check: skip signature shorthand: member summary of a class, not its full declaration -->
 ```ts
 class DeltaPersistence implements PersistenceStrategy {
   constructor(backend: StorageBackend);
@@ -491,6 +496,7 @@ const strategy = new DeltaPersistence(new FileStorageBackend('./spider-state'));
 
 A `PersistenceStrategy` that saves deltas and periodic snapshots. Counters and the delta batch live in the instance; a new instance starts from zero.
 
+<!-- snippet-check: skip signature shorthand: member summary of a class, not its full declaration -->
 ```ts
 class HybridPersistence implements PersistenceStrategy {
   constructor(backend: StorageBackend, config?: HybridPersistenceConfig);

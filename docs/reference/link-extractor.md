@@ -140,6 +140,7 @@ resolve relative URLs, validate URLs, apply domain or pattern filters, or canoni
 The Effect service key. Its identifier is `'@jambudipa.io/LinkExtractorService'`. The
 service has no dependencies and no configuration.
 
+<!-- snippet-check: skip signature shorthand: abbreviated Context.Service header without the service key -->
 ```ts
 class LinkExtractorService extends Context.Service<LinkExtractorService>() {
   static readonly layer: Layer.Layer<LinkExtractorService>;

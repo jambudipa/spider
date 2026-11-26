@@ -197,6 +197,7 @@ a successful result with `valid: false`, not a failure.
 The Effect service key. Its identifier is `'@jambudipa.io/SessionValidationService'`. The
 service has no dependencies and does not configure either page.
 
+<!-- snippet-check: skip signature shorthand: abbreviated Context.Service header without the service key -->
 ```ts
 class SessionValidationService extends Context.Service<SessionValidationService>() {
   static readonly layer: Layer.Layer<SessionValidationService>;

@@ -118,6 +118,7 @@ The service tag through which `SpiderService` and other services read the config
 Its key is `'@jambudipa/spiderConfig'`, and its service shape is
 [`SpiderConfigService`](#spiderconfigservice).
 
+<!-- snippet-check: skip signature shorthand: abbreviated Context.Service header without the service key -->
 ```ts
 class SpiderConfig extends Context.Service<SpiderConfig, SpiderConfigService>() {
   static readonly make: Effect.Effect<SpiderConfigService>

@@ -29,6 +29,7 @@ sources: [src/lib/Robots/Robots.service.ts]
 
 An Effect service. Service key: `@jambudipa.io/RobotsService`. Each service instance has its own cache, keyed by origin (`protocol//host/`). A cached outcome stays for the lifetime of the instance.
 
+<!-- snippet-check: skip signature shorthand: service shape written as a bare object type -->
 ```ts
 class RobotsService {
   static readonly layer: Layer.Layer<RobotsService>;

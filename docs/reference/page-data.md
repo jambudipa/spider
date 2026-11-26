@@ -22,6 +22,7 @@ sources: [src/lib/PageData/PageData.ts]
 The runtime schema for a fetched page. `ScraperService.fetchAndParse` decodes every page
 with it, so a malformed page fails before it reaches a sink.
 
+<!-- snippet-check: skip signature shorthand: schema fields listed without separators -->
 ```ts
 const PageDataSchema: Schema.Struct<{
   url: Schema.String              // must satisfy URL.canParse

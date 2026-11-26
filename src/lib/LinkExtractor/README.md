@@ -64,20 +64,25 @@ Handle that tagged error at the program boundary where the caller can choose a
 fallback policy.
 
 ```typescript
-const extractionEffect = extractor.extractLinks(html).pipe(
-  Effect.catchTag('LinkExtractionError', (error) =>
-    Effect.sync(() => {
-      console.error(error.message);
-      return {
-        links: [],
-        totalElementsProcessed: 0,
-        extractionBreakdown: {},
-      };
-    })
-  )
-);
+import { Effect } from 'effect';
+import { LinkExtractorService } from '@jambudipa/spider';
 
-const extraction = yield * extractionEffect;
+const extractOrEmpty = (html: string) =>
+  Effect.gen(function* () {
+    const extractor = yield* LinkExtractorService;
+    return yield* extractor.extractLinks(html).pipe(
+      Effect.catchTag('LinkExtractionError', (error) =>
+        Effect.sync(() => {
+          console.error(error.message);
+          return {
+            links: [],
+            totalElementsProcessed: 0,
+            extractionBreakdown: {},
+          };
+        })
+      )
+    );
+  });
 ```
 
 The fallback keeps the `LinkExtractionResult` shape. The caller can still use

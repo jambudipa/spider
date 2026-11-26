@@ -34,3 +34,4 @@ The [explanations](explanation/README.md) cover the architecture, the retry laye
 ## Other sections
 
 - [tutorials/](tutorials/README.md) — learning-oriented lessons.
+- [Known bugs](bugs.md) — open defects, where they are, and what they break.

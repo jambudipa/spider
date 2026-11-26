@@ -380,6 +380,9 @@ describe('crawl regressions (docs/bugs.md)', () => {
       messages.push(Array.isArray(message) ? message.join(' ') : String(message));
     });
     await Effect.runPromise(
+      // The two provides are the subject of the test: the README provides the
+      // logger outside SpiderService.layer, in a second call.
+      // @effect-diagnostics-next-line multipleEffectProvide:off
       Effect.gen(function* () {
         const spider = yield* SpiderService;
         return yield* spider.crawl('https://bug24.test/', Sink.drain);

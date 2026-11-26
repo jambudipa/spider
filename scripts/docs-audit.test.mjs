@@ -74,7 +74,11 @@ test('the root files must carry the upkeep marker', () => {
   const root = mkdtempSync(join(tmpdir(), 'docs-audit-root-'));
   mkdirSync(join(root, 'src'), { recursive: true });
 
-  assert.equal(auditMaintenance(root).length, 3);
+  assert.equal(auditMaintenance(root).length, 1);
+
+  // Absent provider entry points pass: they are local files that a CI checkout never has.
+  writeFileSync(join(root, 'README.md'), `Repo docs.\n\n${MAINTENANCE_MARKER}\nKeep them current.\n`);
+  assert.deepEqual(auditMaintenance(root), []);
 
   writeFileSync(join(root, 'README.md'), `Repo docs.\n\n${MAINTENANCE_MARKER}\nKeep them current.\n`);
   writeFileSync(join(root, 'AGENTS.md'), '@README.md\n');

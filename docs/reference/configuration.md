@@ -233,8 +233,8 @@ is optional at the call site.
 
 | Option | Type | Default | Contract |
 | --- | --- | --- | --- |
-| `maxDepth` | `number` | unset (unlimited) | Link hops from a start URL. Links on a page are queued only while the page's depth is below `maxDepth`. `0` is treated as unset. |
-| `maxPages` | `number` | unset (unlimited) | Page cap for each domain. With [`domainRetry`](#domainretryconfig), each pass gets the full cap. `0` is treated as unset. |
+| `maxDepth` | `number` | unset (unlimited) | Link hops from a start URL. Links on a page are queued only while the page's depth is below `maxDepth`. `0` crawls the start URLs only. A negative or non-integer value throws `ConfigError`. |
+| `maxPages` | `number` | unset (unlimited) | Page cap for each domain. With [`domainRetry`](#domainretryconfig), each pass gets the full cap. A value below `1` or a non-integer throws `ConfigError`. |
 | `allowedDomains` | `string[]` | unset | When non-empty, only these hostnames and their subdomains are followed. |
 | `blockedDomains` | `string[]` | unset | These hostnames and their subdomains are never followed. |
 | `allowedProtocols` | `string[]` | `['http:', 'https:', 'file:', 'ftp:']` | Permitted URL protocols, with the trailing colon. |

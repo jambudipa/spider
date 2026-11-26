@@ -1921,7 +1921,7 @@ const makeSpiderService = (config: SpiderConfigService) =>
                     // Queue new URLs if not at max depth
                     const maxDepth = yield* activeConfig.getMaxDepth();
 
-                    if (!maxDepth || task.depth < maxDepth) {
+                    if (maxDepth === undefined || task.depth < maxDepth) {
                       let linksToProcess: string[] = [];
 
                       // Extract links using LinkExtractorService if available
@@ -2043,7 +2043,7 @@ const makeSpiderService = (config: SpiderConfigService) =>
 
                   // Check if we've reached max pages for this domain (atomic check)
                   const maxPages = yield* activeConfig.getMaxPages();
-                  if (maxPages) {
+                  if (maxPages !== undefined) {
                     const currentPageCount = yield* localDeduplicator.size();
                     if (currentPageCount >= maxPages) {
                       // Atomically check and set maxPagesReached to prevent multiple workers from logging completion
@@ -2405,7 +2405,7 @@ const makeSpiderService = (config: SpiderConfigService) =>
             const completionReason: DomainCompleteEvent['reason'] =
               Option.isSome(stopReasonValue) && stopMode.kind === 'interrupt'
                 ? 'interrupted'
-                : maxPages && finalPageCount >= maxPages
+                : maxPages !== undefined && finalPageCount >= maxPages
                   ? 'max_pages'
                   : totalAttempts === 0 && robotsBlocked > 0
                     ? 'robots_blocked'

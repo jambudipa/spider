@@ -30,7 +30,6 @@ semantics.
 | 6 | Medium | `src/lib/Robots/Robots.service.ts:410`, `:446` | `checkUrl` calls `parseRobotsTxt` without a user agent, so only the `User-agent: *` group is read. | A `robots.txt` group written for the spider's own user agent is ignored — both its extra `Disallow`s and its `Allow`s. |
 | 7 | Medium | `src/lib/Spider/Spider.service.ts:2382` | `Fiber.join(f).pipe(Effect.catchCause(() => Effect.void))` discards a worker's whole cause. Since Effect 4.0, `Effect.retry` does not retry a cause that mixes a typed fetch failure with a defect, and `Effect.catch` does not map it to a `CrawlResultError`. | A defect inside an `HttpAdapter` (for example in a finalizer) ends the worker with no result, event or log. Pure defects behaved like this on `rc.112` too. **Needs a decision:** map such causes to `CrawlResultError` with `kind: 'other'`? |
 | 8 | Medium | `src/lib/Scheduler/SpiderScheduler.service.ts:431–434` | `SpiderSchedulerService.layer` is built with `Layer.provide(SpiderConfig.layer)`, the default config. | A caller's `SpiderConfig` (URL normalisation settings) does not reach the scheduler. |
-| 9 | Low | `src/lib/Spider/Spider.service.ts:1922–1923`, `:2045`, `:2414` | `maxDepth` and `maxPages` are tested for truthiness. | `0` means unlimited, not "start URLs only" or "no pages". |
 | 10 | Low | `src/lib/Scheduler/SpiderScheduler.service.ts` | The live queue is FIFO; `PriorityRequest.priority` is used only to sort a restored queue. | Priorities set on enqueue have no effect. |
 | 11 | Low | `src/lib/Spider/Spider.service.ts:883` | `crawl` resolves to `{ completed: true }` only. | No statistics from the call; read `SpiderCompleteEvent` instead. |
 
@@ -71,6 +70,7 @@ semantics.
 
 | Location | Defect | Commit |
 | --- | --- | --- |
+| `src/lib/Spider/Spider.service.ts:1922–1923`, `:2045`, `:2414` | #9: `maxDepth` and `maxPages` were tested for truthiness, so `0` meant unlimited. `maxDepth: 0` now crawls the start URLs only; `maxPages` below 1 throws `ConfigError`. Regression tests added. | `main` |
 | `src/lib/Spider/Spider.service.ts:2163`, `:1733` | #4: `extractData` reached the start-URL tasks only; child tasks did not inherit it. Regression test added. | `main` |
 | `src/lib/Spider/Spider.service.ts:1901`, `:2057` | #13: The last page of a `maxPages`-capped domain emitted `PageScrapedEvent` twice. Regression test added. | `main` |
 | `src/lib/SessionValidation/SessionValidation.service.ts` (`readMarker`) | A rejected Playwright probe (for example an unparseable selector) became a defect that `orElseSucceed` could not catch, so `validate` died instead of reporting the marker as unseen. Regression test added. | `4f20b56` |

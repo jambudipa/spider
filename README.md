@@ -445,8 +445,8 @@ See `src/examples/10-custom-logging.ts` for a complete example.
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
 | `ignoreRobotsTxt` | `boolean` | `false` | Skip robots.txt checks |
-| `maxDepth` | `number` | — | Maximum BFS depth from start URL; `0` means unlimited |
-| `maxPages` | `number` | — | Hard page cap per domain; `0` means unlimited |
+| `maxDepth` | `number` | — | Maximum BFS depth from start URL; `0` crawls the start URLs only; unset means unlimited |
+| `maxPages` | `number` | — | Hard page cap per domain, at least `1`; unset means unlimited |
 | `userAgent` | `string` | `'JambudipaSpider/1.0'` | Default user agent string |
 | `followRedirects` | `boolean` | `true` | Stored; the crawl does not read it |
 | `respectNoFollow` | `boolean` | `true` | Stored; the crawl does not read it |

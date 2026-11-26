@@ -445,9 +445,9 @@ export interface SpiderConfigOptions {
   readonly maxRobotsCrawlDelayMs: number;
   /** User agent string to send with requests (default: 'JambudipaSpider/1.0') */
   readonly userAgent: string;
-  /** Maximum crawl depth; undefined or 0 means unlimited, because the crawl tests it for truthiness (default: undefined) */
+  /** Maximum crawl depth; 0 crawls the start URLs only, undefined means unlimited (default: undefined) */
   readonly maxDepth?: number;
-  /** Maximum pages to crawl per domain; undefined or 0 means unlimited, because the crawl tests it for truthiness (default: undefined) */
+  /** Maximum pages to crawl per domain, at least 1; undefined means unlimited (default: undefined) */
   readonly maxPages?: number;
   /** Domains to restrict crawling to (default: undefined - all domains) */
   readonly allowedDomains?: string[];
@@ -696,7 +696,8 @@ export interface SpiderConfigService {
    * depth is below `maxDepth`. For example:
    * - `maxDepth: 1`: the start URL(s) plus the links found on them
    * - `maxDepth: 2`: the above plus the links found on depth-1 pages
-   * - `0` or unset: unlimited, because the crawl tests the value for truthiness
+   * - `maxDepth: 0`: the start URL(s) only
+   * - unset: unlimited
    *
    * Cross-domain behavior: Depth counting applies only within allowed domains.
    * If `allowedDomains` is configured, links to external domains are not followed
@@ -704,7 +705,7 @@ export interface SpiderConfigService {
    * all domains encountered.
    */
   getMaxDepth: () => Effect.Effect<number | undefined>;
-  /** Get maximum pages to crawl per domain (undefined if unset; the crawl also treats 0 as unlimited) */
+  /** Get maximum pages to crawl per domain (undefined if unset, meaning unlimited) */
   getMaxPages: () => Effect.Effect<number | undefined>;
   /** Return the stored `followRedirects` value; the crawl does not call this. */
   shouldFollowRedirects: () => Effect.Effect<boolean>;
@@ -1038,6 +1039,23 @@ export const makeSpiderConfig = (
         value: n,
         reason:
           'must be a positive integer >= 1 (the initial attempt counts as 1)',
+      });
+    }
+  }
+
+  // `maxDepth: 0` means "start URLs only"; `maxPages` counts pages, so 0
+  // would ask for a crawl that fetches nothing. Reject both malformed
+  // values here instead of letting a truthiness test read them as unlimited.
+  const limits = [
+    ['maxDepth', options.maxDepth, 0],
+    ['maxPages', options.maxPages, 1],
+  ] as const;
+  for (const [field, value, min] of limits) {
+    if (value !== undefined && (!Number.isInteger(value) || value < min)) {
+      throw new ConfigError({
+        field,
+        value,
+        reason: `must be an integer >= ${min}, or unset for unlimited`,
       });
     }
   }

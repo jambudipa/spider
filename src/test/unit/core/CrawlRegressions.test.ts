@@ -128,4 +128,15 @@ describe('crawl regressions (docs/bugs.md)', () => {
     );
     expect(headings).toEqual({ '/': 'Home', '/child': 'Child' });
   });
+
+  it('should crawl the start URL only when maxDepth is 0 (bug 9)', async () => {
+    serveSite({ '/': page('home', ['/a']), '/a': page('a') });
+    const { results } = await runCrawl('https://bug9.test/', { maxDepth: 0 });
+    expect(results.map((r) => r.depth)).toEqual([0]);
+  });
+
+  it('should reject maxPages 0 when the config is built (bug 9)', () => {
+    expect(() => makeSpiderConfig({ maxPages: 0 })).toThrow(/maxPages/);
+    expect(() => makeSpiderConfig({ maxDepth: -1 })).toThrow(/maxDepth/);
+  });
 });

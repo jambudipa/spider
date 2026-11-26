@@ -457,7 +457,7 @@ export interface SpiderConfigOptions {
   readonly allowedProtocols: string[];
   /** Follow HTTP redirects (default: true). When false, a 3xx response is the page. Passed to the `HttpAdapter` as `request.followRedirects`. */
   readonly followRedirects: boolean;
-  /** Intended to honour rel="nofollow" (default: true). Not read by the crawl; stored only. */
+  /** Skip `rel="nofollow"` links, and every link on a page whose robots meta says `nofollow` (default: true) */
   readonly respectNoFollow: boolean;
   /**
    * File extension filtering configuration.
@@ -705,7 +705,7 @@ export interface SpiderConfigService {
   getMaxPages: () => Effect.Effect<number | undefined>;
   /** Return `followRedirects`, which the crawl passes to the `HttpAdapter`. */
   shouldFollowRedirects: () => Effect.Effect<boolean>;
-  /** Return the stored `respectNoFollow` value; the crawl does not call this. */
+  /** Return `respectNoFollow`, which decides whether the crawl skips nofollow links. */
   shouldRespectNoFollow: () => Effect.Effect<boolean>;
   /** Return the legacy `skipFileExtensions` list, or `[]`; not the extension list that the URL filter applies. */
   getSkipFileExtensions: () => Effect.Effect<string[]>;

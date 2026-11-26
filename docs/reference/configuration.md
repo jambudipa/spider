@@ -244,7 +244,7 @@ is optional at the call site.
 | `crossDomainRedirects` | [`CrossDomainRedirectConfig`](#crossdomainredirectconfig) | `defaultCrossDomainRedirects` | Whether a start URL that redirects to another host moves the domain restriction. |
 | `normalizeUrlsForDeduplication` | `boolean` | `true` | Normalise URLs before the duplicate check: remove trailing slashes, fragments, and default ports, and sort query parameters. |
 | `ignoreRobotsTxt` | `boolean` | `false` | Skip all `robots.txt` checks. See [robots](./robots.md). |
-| `respectNoFollow` | `boolean` | `true` | Stored and returned by `shouldRespectNoFollow()`. `SpiderService` does not read it. |
+| `respectNoFollow` | `boolean` | `true` | When `true`, the crawl does not queue an `<a>` whose `rel` contains `nofollow`, and queues no link from a page whose `<meta name="robots">` contains `nofollow`. The page itself is still fetched and delivered. |
 | `followRedirects` | `boolean` | `true` | Passed to the `HttpAdapter` as `request.followRedirects`. When `false`, the default adapter does not follow a redirect: the 3xx response is the page, and the crawl does not fetch its `Location`. |
 
 ### Rate and concurrency

@@ -303,4 +303,28 @@ describe('crawl regressions (docs/bugs.md)', () => {
     const pageFetch = fetchSpy.mock.calls.find(([, init]) => init?.method !== 'HEAD');
     expect(pageFetch?.[1]?.redirect).toBe('manual');
   });
+
+  describe('respectNoFollow (bug 16)', () => {
+    const site: Site = {
+      '/': page('home', ['/a', '/meta'], '<a rel="external nofollow" href="/skip">skip</a>'),
+      '/a': page('a'),
+      '/skip': page('skip'),
+      '/meta': `<html><head><meta name="robots" content="noindex, nofollow"></head><body><a href="/behind-meta">x</a></body></html>`,
+      '/behind-meta': page('behind meta'),
+    };
+    const paths = (results: CrawlResult[]) =>
+      results.flatMap((r) => (r._tag === 'ok' ? [new URL(r.pageData.url).pathname] : [])).sort();
+
+    it('should not queue rel=nofollow links or links on a nofollow page when respectNoFollow is true', async () => {
+      serveSite(site);
+      const { results } = await runCrawl('https://bug16n.test/', {});
+      expect(paths(results)).toEqual(['/', '/a', '/meta']);
+    });
+
+    it('should follow every link when respectNoFollow is false', async () => {
+      serveSite(site);
+      const { results } = await runCrawl('https://bug16n.test/', { respectNoFollow: false });
+      expect(paths(results)).toEqual(['/', '/a', '/behind-meta', '/meta', '/skip']);
+    });
+  });
 });

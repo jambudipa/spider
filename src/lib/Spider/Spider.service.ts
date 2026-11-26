@@ -279,6 +279,23 @@ export interface SpiderLinkExtractionOptions {
  * Construction acquires the supporting crawler services once. Public crawl
  * methods then avoid leaking `SpiderConfig` as a runtime requirement.
  */
+/**
+ * Returns the raw `href` values of the page's `rel="nofollow"` links, so the
+ * crawl can drop them when `respectNoFollow` is on. Raw values match what
+ * `LinkExtractorService` returns before resolution.
+ *
+ * @internal
+ */
+const noFollowHrefs = (html: string): ReadonlyArray<string> => {
+  const $ = cheerio.load(html);
+  return $('a[rel][href]')
+    .filter((_i, el) =>
+      ($(el).attr('rel') ?? '').toLowerCase().split(/\s+/).includes('nofollow')
+    )
+    .map((_i, el) => $(el).attr('href') ?? '')
+    .get();
+};
+
 const makeSpiderService = (config: SpiderConfigService) =>
   Effect.gen(function* () {
       const robots = yield* RobotsService;
@@ -1959,7 +1976,18 @@ const makeSpiderService = (config: SpiderConfigService) =>
                     // Queue new URLs if not at max depth
                     const maxDepth = yield* activeConfig.getMaxDepth();
 
-                    if (maxDepth === undefined || task.depth < maxDepth) {
+                    // `<meta name="robots" content="nofollow">` asks that no
+                    // link on the page be followed.
+                    const pageNoFollow =
+                      configOptions.respectNoFollow &&
+                      /\bnofollow\b/i.test(
+                        pageDataWithExtraction.commonMetadata?.robots ?? ''
+                      );
+
+                    if (
+                      !pageNoFollow &&
+                      (maxDepth === undefined || task.depth < maxDepth)
+                    ) {
                       let linksToProcess: string[] = [];
 
                       // Extract links using LinkExtractorService if available
@@ -1994,9 +2022,18 @@ const makeSpiderService = (config: SpiderConfigService) =>
                             extractionBreakdown: {},
                           };
 
+                      // ponytail: a second cheerio parse per page; fold into
+                      // LinkExtractorService if parse time shows up in profiles.
+                      const skipped = configOptions.respectNoFollow
+                        ? noFollowHrefs(pageDataWithExtraction.html)
+                        : [];
+                      const followable = extractionResult.links.filter(
+                        (link) => !skipped.includes(link)
+                      );
+
                       // Resolve raw URLs to absolute URLs using Effect error handling
                       const resolvedLinks = yield* Effect.forEach(
-                        extractionResult.links,
+                        followable,
                         (url) =>
                           Effect.try({
                             try: () =>

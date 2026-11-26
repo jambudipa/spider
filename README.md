@@ -449,7 +449,7 @@ See `src/examples/10-custom-logging.ts` for a complete example.
 | `maxPages` | `number` | — | Hard page cap per domain, at least `1`; unset means unlimited |
 | `userAgent` | `string` | `'JambudipaSpider/1.0'` | Default user agent string |
 | `followRedirects` | `boolean` | `true` | When `false`, a 3xx response is the page; its `Location` is not fetched |
-| `respectNoFollow` | `boolean` | `true` | Stored; the crawl does not read it |
+| `respectNoFollow` | `boolean` | `true` | Skip `rel="nofollow"` links and the links of a page whose robots meta says `nofollow` |
 | `enableResumability` | `boolean` | `false` | Enable crawl state persistence |
 | `allowedDomains` | `string[]` | — | Restrict crawling to these domains |
 | `blockedDomains` | `string[]` | — | Never crawl these domains |

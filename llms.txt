@@ -12,13 +12,14 @@ Start with `SpiderService.crawl`, configured with `makeSpiderConfig` and provide
 ## Common tasks
 
 - [How-to guides](https://github.com/jambudipa/spider/blob/main/docs/how-to/README.md): the task index.
-- [How to extract structured data from pages](https://github.com/jambudipa/spider/blob/main/docs/how-to/data-extraction.md): CSS selector maps; note that `extractData` applies to start-URL pages only.
+- [How to extract structured data from pages](https://github.com/jambudipa/spider/blob/main/docs/how-to/data-extraction.md): CSS selector maps through `extractData`, applied to every crawled page.
 - [How to crawl pages behind a login](https://github.com/jambudipa/spider/blob/main/docs/how-to/authentication.md): log in once, then send the session cookie through a custom HTTP adapter.
 - [How to stop a crawl early](https://github.com/jambudipa/spider/blob/main/docs/how-to/stop-a-crawl-early.md): `stopMode: 'interrupt'` and an external `Deferred` stop signal.
 - [How to retry failed fetches and domains](https://github.com/jambudipa/spider/blob/main/docs/how-to/retry-failed-domains.md): `fetchRetry` and `domainRetry`.
-- [How to observe crawl events and logs](https://github.com/jambudipa/spider/blob/main/docs/how-to/observe-crawl-events-and-logs.md): a custom `SpiderEventSink` and Effect `Logger` routing; provide the logger at the outermost `Effect.provide`.
+- [How to observe crawl events and logs](https://github.com/jambudipa/spider/blob/main/docs/how-to/observe-crawl-events-and-logs.md): a custom `SpiderEventSink` and Effect `Logger` routing; provide the logger around the program or inside `SpiderService.layer`.
 - [How to use a custom HTTP adapter](https://github.com/jambudipa/spider/blob/main/docs/how-to/use-a-custom-http-adapter.md): swap the fetcher for every request or per host.
 - [How to handle robots.txt](https://github.com/jambudipa/spider/blob/main/docs/how-to/handle-robots-txt.md): react to `robots-unavailable` versus `disallowed-by-rule`.
+- [How to save and resume crawl progress](https://github.com/jambudipa/spider/blob/main/docs/how-to/resumable-operations.md): `crawl` with `saveState`, then `spider.resume` crawls only the unfinished sites.
 - [How to discover requests that only an interaction reveals](https://github.com/jambudipa/spider/blob/main/docs/how-to/discover-interaction-revealed-requests.md): drive in-place controls on a Playwright page.
 
 ## API reference
@@ -27,6 +28,7 @@ Start with `SpiderService.crawl`, configured with `makeSpiderConfig` and provide
 - [Spider service and crawl results](https://github.com/jambudipa/spider/blob/main/docs/reference/spider.md): `SpiderService`, `CrawlResult`, start URLs and fetch error kinds.
 - [Configuration](https://github.com/jambudipa/spider/blob/main/docs/reference/configuration.md): `makeSpiderConfig` and every option, default and validation rule.
 - [Events](https://github.com/jambudipa/spider/blob/main/docs/reference/events.md): `SpiderEventSink` and the fields of every event.
+- [Middleware](https://github.com/jambudipa/spider/blob/main/docs/reference/middleware.md): the `middleware` option, the hook order around each fetch, and the built-in middleware.
 - [HTTP adapter](https://github.com/jambudipa/spider/blob/main/docs/reference/http-adapter.md): the `HttpAdapter` contract and `defaultUndiciAdapter`.
 - [Errors](https://github.com/jambudipa/spider/blob/main/docs/reference/errors.md): the shared tagged error classes and guards.
 - [Reference index](https://github.com/jambudipa/spider/blob/main/docs/reference/README.md): every module page.
@@ -37,5 +39,5 @@ Start with `SpiderService.crawl`, configured with `makeSpiderConfig` and provide
 - [About the retry layers](https://github.com/jambudipa/spider/blob/main/docs/explanation/retry-layers.md): why fetch-level and domain-level retries are separate.
 - [Why robots.txt availability is not permission](https://github.com/jambudipa/spider/blob/main/docs/explanation/robots-availability-and-permission.md): why an unreachable robots.txt refuses.
 - [How to bound the result channel (backpressure)](https://github.com/jambudipa/spider/blob/main/docs/how-to/backpressure.md): keep memory flat under a slow sink.
-- [How to save and resume crawl progress](https://github.com/jambudipa/spider/blob/main/docs/how-to/resumable-operations.md): a working persistence pattern and the current limits of `spider.resume`.
+- [Known bugs](https://github.com/jambudipa/spider/blob/main/docs/bugs.md): the defect register and the commit that fixed each item.
 - [Changelog](https://github.com/jambudipa/spider/blob/main/CHANGELOG.md): read before upgrading; minor versions may break the pre-1.0 API.

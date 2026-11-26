@@ -105,7 +105,7 @@ Keeping them apart means you can discard all logs in production and still have r
 
 ## Resumability
 
-Resumability is a separate service, not a mode of the crawler. `ResumabilityService` owns how crawl state is stored, through a persistence strategy and a storage backend such as `FileStorageBackend` or `PostgresStorageBackend`. `spider.resume` needs `enableResumability: true` and a `SpiderSchedulerService`. It reads the pending URLs from the saved state and crawls them again with `crawl`. [How to use resumable operations](../how-to/resumable-operations.md) shows the wiring.
+Resumability is a separate service, not a mode of the crawler. `ResumabilityService` owns how crawl state is stored, through a persistence strategy and a storage backend such as `FileStorageBackend` or `PostgresStorageBackend`. With `enableResumability: true`, `crawl` saves its progress when you pass a `saveState` target, and `spider.resume` loads that state and crawls its pending requests again with `crawl`. [How to use resumable operations](../how-to/resumable-operations.md) shows the wiring.
 
 ## Trade-offs
 

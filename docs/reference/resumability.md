@@ -6,7 +6,7 @@ sources: [src/lib/Resumability/Resumability.service.ts, src/lib/Resumability/typ
 
 # Resumability reference
 
-> **TL;DR:** The resumability module saves and restores crawl state. `ResumabilityService` combines a `StorageBackend` (file or PostgreSQL) with a `PersistenceStrategy` (full state, delta, hybrid or automatic). `ResumabilityConfigs` builds common configurations, and `createStateOperation` builds the value that the service persists. `SpiderService.resume` does not call this service; it reads state from the scheduler (see [Scheduler](./scheduler.md)).
+> **TL;DR:** The resumability module saves and restores crawl state. `ResumabilityService` combines a `StorageBackend` (file or PostgreSQL) with a `PersistenceStrategy` (full state, delta, hybrid or automatic). `ResumabilityConfigs` builds common configurations, and `createStateOperation` builds the value that the service persists. `SpiderService` does not call this service. Its `crawl` option `saveState` and its `resume` take a `StatePersistence` directly; a `FileStorageBackend` is one.
 
 ## Imports
 

@@ -206,11 +206,19 @@ rate-limit, logging and statistics middleware.
 
 ### Resumable Scraping
 
-`ResumabilityService` saves and restores `SpiderState` snapshots through a
-storage backend. `spider.crawl` does not save state for you, and
-`spider.resume` does not crawl a saved state's pending requests, so your
-application saves a snapshot after each unit of work and, on restart, crawls
-only what is still pending.
+With `enableResumability: true`, pass `saveState: { key, persistence }` to
+`spider.crawl`. The crawl saves its start URLs as pending and marks each one
+done when its site finishes. After a stop, `spider.resume(key, sink,
+persistence)` crawls only what is still pending. Any `StatePersistence` works,
+including `FileStorageBackend`:
+
+```typescript
+const persistence = new FileStorageBackend('./spider-state');
+yield* persistence.initialize();
+yield* spider.crawl(urls, sink, { saveState: { key, persistence } });
+// …after a restart:
+yield* spider.resume(key, sink, persistence);
+```
 
 Follow [How to save and resume crawl progress](./docs/how-to/resumable-operations.md)
 for the complete pattern, and see `src/examples/07-resumability-demo.ts`.

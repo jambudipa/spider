@@ -195,7 +195,7 @@ Restarts a saved session and crawls its pending URLs.
 <!-- snippet-check: context
 {
   "before": [
-    "import { ConfigError, CrawlResult, ParseError, SpiderSchedulerService, SpiderStateKey, StateError, StatePersistence } from '@jambudipa/spider'",
+    "import { ConfigError, CrawlResult, SpiderStateKey, StateError, StatePersistence } from '@jambudipa/spider'",
     "import { Effect, Sink } from 'effect'",
     "interface __Signature {"
   ],
@@ -208,37 +208,45 @@ Restarts a saved session and crawls its pending URLs.
 resume: <A, E, R>(
   stateKey: SpiderStateKey,
   resumeSink: Sink.Sink<A, CrawlResult, E, R>,
-  _persistence?: StatePersistence
+  persistence?: StatePersistence
 ) => Effect.Effect<
-  | { completed: boolean; resumed: boolean; sessionId: string; urlsProcessed?: undefined }
-  | { completed: boolean; resumed: boolean; sessionId: string; urlsProcessed: number },
-  string | ParseError | ConfigError | StateError | R,
-  SpiderSchedulerService
+  {
+    completed: boolean
+    resumed: boolean
+    sessionId: string
+    urlsProcessed: number
+    totalDomains: number
+    totalPages: number
+  },
+  string | ConfigError | StateError | R,
+  never
 >
 ```
 
 | Parameter | Type | Required | Default | Contract |
 | --- | --- | --- | --- | --- |
-| `stateKey` | `SpiderStateKey` | Yes | — | Identifies the session. `stateKey.id` becomes `sessionId`. |
+| `stateKey` | `SpiderStateKey` | Yes | — | The session to load. `stateKey.id` becomes `sessionId`. |
 | `resumeSink` | `Sink.Sink<A, CrawlResult, E, R>` | Yes | — | Receives the results of the resumed crawl. |
-| `_persistence` | `StatePersistence` | No | — | Accepted but not read by the current implementation. |
+| `persistence` | `StatePersistence` | No | — | Where the state was saved, usually the `saveState` target of the original `crawl`. A `FileStorageBackend` fits. |
 
-The method reads the saved state from `SpiderSchedulerService.getState`, emits a
-`SpiderStartEvent`, and then calls `crawl` with the restored URLs.
+The method loads the state with `persistence.loadState(stateKey)`. Without `persistence`, it
+reads `SpiderSchedulerService.getState()` when a scheduler is provided and its state has the
+same key `id`. It then calls `crawl` with the URLs of the state's `pendingRequests`; like any
+`crawl`, it keeps one start URL per domain. With `persistence`, that crawl saves progress
+under the same key, keeping the saved `visitedFingerprints` and `totalProcessed`.
 
-**Returns:** the `crawl` result plus `resumed: true` and `sessionId` when there are
-pending URLs. When there are none, it returns `{ completed: true, resumed: true,
-sessionId, urlsProcessed: 0 }`.
+**Returns:** the `crawl` totals plus `resumed: true`, `sessionId`, and `urlsProcessed`, the
+number of pending requests crawled. When none are pending, `crawl` does not run and every
+count is `0`.
 
 **Failures:**
 
 | Error | Condition |
 | --- | --- |
 | `ConfigError` | `enableResumability` is not `true` in the configuration. `field` is `'enableResumability'`. |
-| `StateError` | Reading the saved state failed. `operation` is `'load'`. |
-| `ParseError` | The saved state could not be read as crawl state. |
+| `StateError` | Loading failed, or no state exists for the key: `operation` is `'load'`. Saving progress failed: `operation` is `'save'`. |
 
-**Requirements:** `SpiderSchedulerService`.
+**Requirements:** none. `SpiderSchedulerService` is read only when it is provided and `persistence` is not.
 
 <!-- snippet-check: context
 {
@@ -251,36 +259,36 @@ sessionId, urlsProcessed: 0 }`.
 -->
 ```ts
 import {
+  FileStorageBackend,
   makeSpiderConfig,
-  ResumabilityService,
   SpiderConfig,
   SpiderEventSinkNoop,
-  SpiderSchedulerService,
   SpiderService,
   SpiderStateKey,
 } from '@jambudipa/spider'
 import { Effect, Layer } from 'effect'
 
+const persistence = new FileStorageBackend('./spider-state')
+const stateKey = new SpiderStateKey({
+  id: 'my-crawl-session',
+  timestamp: new Date('2026-01-01'),
+  name: 'Example crawl',
+})
+
 const resumeProgram = Effect.gen(function* () {
   const spider = yield* SpiderService
-  const stateKey = new SpiderStateKey({
-    id: 'my-crawl-session',
-    timestamp: new Date('2026-01-01'),
-    name: 'Example crawl',
-  })
-  return yield* spider.resume(stateKey, logSink)
+  yield* persistence.initialize()
+  // The first run: crawl and save progress under stateKey.
+  // yield* spider.crawl(urls, logSink, { saveState: { key: stateKey, persistence } })
+  // After a stop: crawl only what is still pending.
+  return yield* spider.resume(stateKey, logSink, persistence)
 }).pipe(
   Effect.provide(
     SpiderService.layer.pipe(
-      Layer.provideMerge(
+      Layer.provide(
         Layer.mergeAll(
-          ResumabilityService.layer,
-          SpiderSchedulerService.layer,
+          SpiderConfig.layerWith(makeSpiderConfig({ enableResumability: true })),
           SpiderEventSinkNoop
-        ).pipe(
-          Layer.provideMerge(
-            SpiderConfig.layerWith(makeSpiderConfig({ enableResumability: true }))
-          )
         )
       )
     )

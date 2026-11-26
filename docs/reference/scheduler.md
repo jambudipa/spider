@@ -6,7 +6,7 @@ sources: [src/lib/Scheduler/SpiderScheduler.service.ts]
 
 # Scheduler reference
 
-> **TL;DR:** `SpiderSchedulerService` is a deduplicating request queue with optional state persistence. `SpiderStateKey`, `PriorityRequest` and `SpiderState` are the schema classes that describe a saved session. `StatePersistence` is the storage contract the scheduler writes to. `SpiderService.resume` reads state from this service.
+> **TL;DR:** `SpiderSchedulerService` is a deduplicating request queue with optional state persistence. `SpiderStateKey`, `PriorityRequest` and `SpiderState` are the schema classes that describe a saved session. `StatePersistence` is the storage contract the scheduler writes to. `SpiderService.resume` reads state from this service when it gets no `StatePersistence` of its own.
 
 ## Imports
 
@@ -251,7 +251,7 @@ const empty = new SpiderState({ key, pendingRequests: [], visitedFingerprints: [
 
 ## StatePersistence
 
-The storage contract that `configurePersistence` and `restore` accept. `SpiderService.resume` also accepts one as an optional third argument.
+The storage contract that `configurePersistence` and `restore` accept. `SpiderService.crawl` takes one in its `saveState` option, and `SpiderService.resume` as its third argument.
 
 <!-- snippet-check: context
 {

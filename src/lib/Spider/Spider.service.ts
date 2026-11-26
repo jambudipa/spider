@@ -47,11 +47,7 @@ import {
   type SpiderStateKey,
   type StatePersistence,
 } from '../Scheduler/SpiderScheduler.service.js';
-import {
-  StateError,
-  ParseError,
-  ConfigError,
-} from '../errors/effect-errors.js';
+import { StateError, ConfigError } from '../errors/effect-errors.js';
 import {
   classifyFetchError,
   type PageFetchError,
@@ -750,6 +746,23 @@ const makeSpiderService = (config: SpiderConfigService) =>
                     'crawl saveState requires enableResumability: true in SpiderConfig.',
                 });
               }
+              // A state already saved under the key (a resumed session) keeps
+              // its visited fingerprints and count; its pending list is
+              // replaced by this call's start URLs.
+              const previous = yield* Option.match(saveTarget, {
+                onNone: () => Effect.succeed(Option.none<SpiderState>()),
+                onSome: (target) =>
+                  target.persistence.loadState(target.key).pipe(
+                    Effect.mapError(
+                      (cause) =>
+                        new StateError({
+                          operation: 'load',
+                          stateKey: target.key.id,
+                          cause,
+                        })
+                    )
+                  ),
+              });
               const saveNow = yield* DateTime.now;
               const initialProgress = (key: SpiderStateKey) =>
                 new SpiderState({
@@ -763,8 +776,14 @@ const makeSpiderService = (config: SpiderConfigService) =>
                         fingerprint: `${e.originalUrl}:0`,
                       })
                   ),
-                  visitedFingerprints: [],
-                  totalProcessed: 0,
+                  visitedFingerprints: Option.match(previous, {
+                    onNone: () => [],
+                    onSome: (state) => state.visitedFingerprints,
+                  }),
+                  totalProcessed: Option.match(previous, {
+                    onNone: () => 0,
+                    onSome: (state) => state.totalProcessed,
+                  }),
                 });
               const progress = yield* Ref.make(
                 Option.map(saveTarget, (t) => initialProgress(t.key))
@@ -2668,18 +2687,20 @@ const makeSpiderService = (config: SpiderConfigService) =>
           }),
 
         /**
-         * Attempts to resume a previous crawling session.
+         * Resumes a saved crawl session: loads its state and crawls the URLs of
+         * its pending requests.
          *
-         * Fails with `ConfigError` unless `enableResumability` is true. The method
-         * does not load state through `stateKey` or `persistence`: it reads the
-         * current `SpiderSchedulerService` state and looks for a `pendingUrls`
-         * field. Scheduler state holds `pendingRequests` instead, so the method
-         * finds no URLs, does not crawl, and returns `urlsProcessed: 0`.
+         * Fails with `ConfigError` unless `enableResumability` is true. The state
+         * is loaded through `persistence`; without one, from the provided
+         * `SpiderSchedulerService` when its state has the same key id. A
+         * missing state fails with `StateError`. With `persistence`, the crawl
+         * keeps saving progress under the same key (see `saveState` on `crawl`).
+         * Like `crawl`, it keeps one start URL per domain.
          *
-         * @param stateKey - Session identifier; used only in emitted events and the result
-         * @param sink - Sink that would receive crawl results
-         * @param persistence - Not read; the scheduler state is used instead
-         * @returns Effect containing `{ completed, resumed, sessionId, urlsProcessed }`
+         * @param stateKey - Session whose state to load
+         * @param sink - Sink that receives the resumed crawl's results
+         * @param persistence - Where the state was saved, usually the `saveState` target of the original crawl
+         * @returns Effect containing `crawl`'s totals plus `resumed`, `sessionId` and `urlsProcessed` (the pending requests crawled)
          *
          * @example
          * ```typescript
@@ -2693,13 +2714,13 @@ const makeSpiderService = (config: SpiderConfigService) =>
          *   Effect.sync(() => console.log(`Resumed: ${result.pageData.title}`))
          * );
          *
-         * const result = yield* spider.resume(stateKey, collectSink);
+         * const result = yield* spider.resume(stateKey, collectSink, persistence);
          * ```
          */
         resume: <A, E, R>(
-          stateKey: import('../Scheduler/SpiderScheduler.service.js').SpiderStateKey,
+          stateKey: SpiderStateKey,
           resumeSink: Sink.Sink<A, CrawlResult, E, R>,
-          _persistence?: import('../Scheduler/SpiderScheduler.service.js').StatePersistence
+          persistence?: StatePersistence
         ) =>
           Effect.gen(function* () {
             const resumabilityEnabled = yield* config.isResumabilityEnabled();
@@ -2712,40 +2733,34 @@ const makeSpiderService = (config: SpiderConfigService) =>
               });
             }
 
-            // Implement resume logic using Effect patterns
-            const resumeScheduler = yield* SpiderSchedulerService;
-
-            const startTime = yield* DateTime.now;
-            yield* events.emit(
-              new SpiderStartEvent({
-                details: {
-                  sessionId: stateKey.id,
-                  timestamp: DateTime.formatIso(startTime),
-                },
-              })
-            );
-
-            // Load the saved state using Effect patterns
-            const savedStateOption = yield* Effect.gen(function* () {
-              // Note: In a full implementation, this would use ResumabilityService
-              // For now, we'll use the scheduler's state management
-              if (resumeScheduler.getState) {
-                const state = yield* resumeScheduler.getState();
-                return Option.fromNullishOr(state);
-              }
-              return Option.none<unknown>();
-            }).pipe(
+            // Load through the caller's persistence. Without one, fall back
+            // to the provided scheduler's state when it holds this session.
+            const loaded: Option.Option<SpiderState> = yield* (
+              persistence
+                ? persistence.loadState(stateKey)
+                : Option.match(_maybeScheduler, {
+                    onNone: () => Effect.succeed(Option.none<SpiderState>()),
+                    onSome: (scheduler) =>
+                      scheduler.getState().pipe(
+                        Effect.map((state) =>
+                          Option.some(state).pipe(
+                            Option.filter((st) => st.key.id === stateKey.id)
+                          )
+                        )
+                      ),
+                  })
+            ).pipe(
               Effect.mapError(
-                (error) =>
+                (cause) =>
                   new StateError({
                     operation: 'load',
                     stateKey: stateKey.id,
-                    cause: error,
+                    cause,
                   })
               )
             );
 
-            if (Option.isNone(savedStateOption)) {
+            if (Option.isNone(loaded)) {
               return yield* new StateError({
                 operation: 'load',
                 stateKey: stateKey.id,
@@ -2753,92 +2768,35 @@ const makeSpiderService = (config: SpiderConfigService) =>
               });
             }
 
-            const savedState = savedStateOption.value;
-
-            // Restore the crawl state using Chunk for immutable collection building
-            // Type guard for state record using Option pattern
-            const isStateRecord = (
-              value: unknown
-            ): value is Record<string, unknown> =>
-              Option.fromNullishOr(value).pipe(
-                Option.filter(
-                  (v): v is Record<string, unknown> => typeof v === 'object'
-                ),
-                Option.isSome
-              );
-
-            const restoredUrls = yield* Effect.try({
-              try: () => {
-                // Extract URLs from saved state
-                let urlsChunk = Chunk.empty<string>();
-                if (isStateRecord(savedState)) {
-                  // Extract pending URLs from state
-                  if (
-                    'pendingUrls' in savedState &&
-                    Array.isArray(savedState.pendingUrls)
-                  ) {
-                    for (const url of savedState.pendingUrls) {
-                      if (typeof url === 'string') {
-                        urlsChunk = Chunk.append(urlsChunk, url);
-                      }
-                    }
-                  }
-                  // Extract visited URLs to avoid re-crawling
-                  // These would be marked as already processed
-                }
-                return Chunk.toArray(urlsChunk);
-              },
-              catch: (error) =>
-                new ParseError({
-                  input: 'saved state',
-                  expected: 'crawl state',
-                  cause: error,
-                }),
-            });
-
-            const loadTime = yield* DateTime.now;
-            yield* events.emit(
-              new SpiderStartEvent({
-                details: {
-                  sessionId: stateKey.id,
-                  pendingUrls: restoredUrls.length,
-                  timestamp: DateTime.formatIso(loadTime),
-                },
-              })
+            const pendingUrls = loaded.value.pendingRequests.map(
+              (r) => r.request.url
             );
-
-            // Resume crawling with restored URLs
-            if (restoredUrls.length > 0) {
-              // Use the crawl method with restored URLs
-              const crawlResult = yield* self.crawl(
-                restoredUrls,
-                resumeSink,
-                {}
-              );
-
-              const completeTime = yield* DateTime.now;
-              yield* events.emit(
-                new SpiderCompleteEvent({
-                  details: {
-                    sessionId: stateKey.id,
-                    urlsProcessed: restoredUrls.length,
-                    timestamp: DateTime.formatIso(completeTime),
-                  },
-                })
-              );
-
+            if (pendingUrls.length === 0) {
               return {
-                ...crawlResult,
+                completed: true,
                 resumed: true,
                 sessionId: stateKey.id,
+                urlsProcessed: 0,
+                totalDomains: 0,
+                totalPages: 0,
               };
             }
 
+            // Keep saving progress under the same key while the pending
+            // requests are crawled.
+            const crawlResult = yield* self.crawl(
+              pendingUrls,
+              resumeSink,
+              persistence
+                ? { saveState: { key: stateKey, persistence } }
+                : {}
+            );
+
             return {
-              completed: true,
+              ...crawlResult,
               resumed: true,
               sessionId: stateKey.id,
-              urlsProcessed: 0,
+              urlsProcessed: pendingUrls.length,
             };
           }),
       };

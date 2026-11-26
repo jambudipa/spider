@@ -10,18 +10,18 @@ sources:
 
 # How to save and resume crawl progress
 
-> **TL;DR:** Configure `ResumabilityService` with a `full-state` strategy and a storage backend.
-> Save a `SpiderState` snapshot after each unit of work, and on restart restore it and crawl only
-> the pending requests. `spider.crawl` does not save state for you, and `spider.resume` does not
-> crawl a saved state's pending requests, so the application drives both steps.
+> **TL;DR:** Set `enableResumability: true`, pass `saveState: { key, persistence }` to
+> `spider.crawl`, and after a stop call `spider.resume(key, sink, persistence)`. The crawl saves
+> its start URLs as pending and marks each one done when its site finishes; `resume` crawls only
+> the sites that are still pending.
 
 ## When you need this
 
 Use this guide when a crawl over many sites can stop part-way (a deploy, a crash, a timeout) and
 the next run must skip the sites that already finished.
 
-The unit of work in this guide is one site: one `spider.crawl` call per start URL. A site counts
-as done when its `crawl` call returns.
+The unit of progress is one start URL: its site counts as done when its domain crawl finishes.
+Pages inside an unfinished site are crawled again on resume.
 
 ## Prerequisites
 
@@ -29,150 +29,46 @@ as done when its `crawl` call returns.
   [getting-started tutorial](../tutorials/getting-started.md).
 - A directory that the process can write to.
 
-> **Note:** The built-in `FileStorageBackend` (which `ResumabilityConfigs.file` creates) reads
-> back the state it writes, so you can use it instead of step 1. Step 1 shows how to write a
-> backend for a store that Spider does not ship.
-
 ## Steps
 
-### 1. Provide a storage backend
+### 1. Choose a persistence
 
-A backend implements `StorageBackend`. The `full-state` strategy needs only `saveState`,
-`loadState`, and `deleteState`; `listSessions` is optional. This backend writes one JSON file for
-each session and uses a JSON codec so the `Date` fields survive the round trip.
-
-Save it as `json-file-backend.ts`:
+`saveState` and `resume` take a `StatePersistence`: any object with `saveState`, `loadState`
+and `deleteState`. The built-in `FileStorageBackend` is one. Call its `initialize()` once to
+create the directory:
 
 ```typescript
-import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
-import { Effect, Option, Schema } from 'effect';
-import {
-  ResumabilityError,
-  SpiderState,
-  SpiderStateKey,
-  type StorageBackend,
-} from '@jambudipa/spider';
+import { FileStorageBackend } from '@jambudipa/spider';
 
-// A JSON codec that turns the `Date` fields into ISO strings and back.
-const StateJson = Schema.fromJsonString(Schema.toCodecJson(SpiderState));
-
-const fail = (operation: string) => (cause: unknown) =>
-  new ResumabilityError({ message: `${operation} failed`, cause, operation });
-
-export const jsonFileBackend = (dir: string): StorageBackend => {
-  const file = (key: SpiderStateKey) => join(dir, `${encodeURIComponent(key.id)}.json`);
-  return {
-    name: 'JsonFileBackend',
-    capabilities: {
-      supportsDelta: false,
-      supportsSnapshot: false,
-      supportsStreaming: false,
-      supportsConcurrency: false,
-      latency: 'low',
-    },
-    initialize: () =>
-      Effect.tryPromise({ try: () => mkdir(dir, { recursive: true }), catch: fail('initialize') }).pipe(
-        Effect.asVoid
-      ),
-    cleanup: () => Effect.void,
-    saveState: (key, state) =>
-      Effect.gen(function* () {
-        const json = yield* Schema.encodeEffect(StateJson)(state).pipe(Effect.mapError(fail('saveState')));
-        yield* Effect.tryPromise({ try: () => writeFile(file(key), json), catch: fail('saveState') });
-      }),
-    loadState: (key) =>
-      Effect.gen(function* () {
-        const text = yield* Effect.tryPromise({
-          try: () => readFile(file(key), 'utf8').catch((e: NodeJS.ErrnoException) => {
-            if (e.code === 'ENOENT') return undefined;
-            throw e;
-          }),
-          catch: fail('loadState'),
-        });
-        if (text === undefined) return Option.none<SpiderState>();
-        const state = yield* Schema.decodeEffect(StateJson)(text).pipe(Effect.mapError(fail('loadState')));
-        return Option.some(state);
-      }),
-    deleteState: (key) =>
-      Effect.tryPromise({ try: () => rm(file(key), { force: true }), catch: fail('deleteState') }),
-    listSessions: () =>
-      Effect.gen(function* () {
-        const names = yield* Effect.tryPromise({ try: () => readdir(dir), catch: fail('listSessions') });
-        const keys: SpiderStateKey[] = [];
-        for (const name of names.filter((n) => n.endsWith('.json'))) {
-          const text = yield* Effect.tryPromise({ try: () => readFile(join(dir, name), 'utf8'), catch: fail('listSessions') });
-          const state = yield* Schema.decodeEffect(StateJson)(text).pipe(Effect.mapError(fail('listSessions')));
-          keys.push(state.key);
-        }
-        return keys;
-      }),
-  };
-};
+const persistence = new FileStorageBackend('./spider-state');
 ```
 
-`ResumabilityError` is the public name of the resumability `PersistenceError`.
+`RedisStorageBackend` and `PostgresStorageBackend` fit too, built from a client that the
+application owns.
 
-### 2. Save a snapshot after each site and resume from it
-
-The program below restores the saved state when a session exists. Otherwise it starts from the
-full site list. After each site, it saves the remaining sites as the `pendingRequests` of a
-`SpiderState`. When every site is done, it deletes the session.
+### 2. Crawl with `saveState`, and resume when state exists
 
 ```typescript
 import { Effect, Layer, Option, Sink } from 'effect';
 import {
   CrawlResult,
-  PriorityRequest,
-  ResumabilityService,
+  FileStorageBackend,
   SpiderConfig,
   SpiderEventSinkNoop,
   SpiderService,
-  SpiderState,
   SpiderStateKey,
-  StateDelta,
-  createStateOperation,
   makeSpiderConfig,
 } from '@jambudipa/spider';
-import { jsonFileBackend } from './json-file-backend.js';
 
-const sessionKey = new SpiderStateKey({
+const persistence = new FileStorageBackend('./spider-state');
+
+const key = new SpiderStateKey({
   id: 'partner-sites-2026-11',
   timestamp: new Date('2026-11-01T00:00:00Z'),
   name: 'Partner sites',
 });
 
-const allSites = [
-  'https://example.com/',
-  'https://example.org/',
-  'https://example.net/',
-];
-
-// Builds one complete snapshot of the sites that still need a crawl.
-const snapshot = (pending: ReadonlyArray<string>, done: ReadonlyArray<string>) =>
-  createStateOperation(
-    new StateDelta({
-      stateKey: sessionKey.id,
-      sequence: done.length,
-      timestamp: new Date(),
-      operation: { type: 'mark_visited', fingerprint: done[done.length - 1] ?? '' },
-    }),
-    new SpiderState({
-      key: sessionKey,
-      pendingRequests: pending.map(
-        (url) =>
-          new PriorityRequest({
-            request: { url, depth: 0 },
-            priority: 0,
-            timestamp: new Date(),
-            fingerprint: url,
-          })
-      ),
-      visitedFingerprints: [...done],
-      totalProcessed: done.length,
-    }),
-    true
-  );
+const allSites = ['https://example.com/', 'https://example.org/', 'https://example.net/'];
 
 const sink = Sink.forEach((result: CrawlResult) =>
   Effect.sync(() => {
@@ -180,123 +76,73 @@ const sink = Sink.forEach((result: CrawlResult) =>
   })
 );
 
-const crawlWithCheckpoints = Effect.gen(function* () {
-  const resumability = yield* ResumabilityService;
+const program = Effect.gen(function* () {
   const spider = yield* SpiderService;
+  yield* persistence.initialize();
 
-  // Start from the saved state when one exists; otherwise start from the full list.
-  const sessions = yield* resumability.listSessions();
-  const saved = sessions.some((key) => key.id === sessionKey.id)
-    ? yield* resumability.restore(sessionKey)
-    : Option.none<SpiderState>();
-
-  const pending = Option.match(saved, {
-    onNone: () => [...allSites],
-    onSome: (state) => state.pendingRequests.map((r) => r.request.url),
-  });
-  const done = Option.match(saved, {
-    onNone: (): string[] => [],
-    onSome: (state) => [...state.visitedFingerprints],
-  });
-
-  while (pending.length > 0) {
-    const site = pending[0];
-    yield* spider.crawl(site, sink);
-    pending.shift();
-    done.push(site);
-    yield* resumability.persistOperation(snapshot(pending, done));
+  const saved = yield* persistence.loadState(key);
+  if (Option.isSome(saved) && saved.value.pendingRequests.length > 0) {
+    // A previous run stopped part-way: crawl only the unfinished sites.
+    yield* spider.resume(key, sink, persistence);
+  } else if (Option.isNone(saved)) {
+    yield* spider.crawl(allSites, sink, { saveState: { key, persistence } });
   }
 
   // Every site finished: remove the saved session.
-  yield* resumability.cleanup(sessionKey);
+  yield* persistence.deleteState(key);
 });
 
-const config = makeSpiderConfig({ maxPages: 50, requestDelayMs: 1_000 });
+const config = makeSpiderConfig({ enableResumability: true, maxPages: 50 });
 
-const runtimeLayer = Layer.mergeAll(
-  SpiderService.layer.pipe(
-    Layer.provide(
-      Layer.mergeAll(SpiderConfig.layerWith(config), SpiderEventSinkNoop)
+Effect.runPromise(
+  program.pipe(
+    Effect.provide(
+      SpiderService.layer.pipe(
+        Layer.provide(Layer.mergeAll(SpiderConfig.layerWith(config), SpiderEventSinkNoop))
+      )
     )
-  ),
-  Layer.effect(
-    ResumabilityService,
-    ResumabilityService.fromConfig({
-      strategy: 'full-state',
-      backend: jsonFileBackend('./spider-state'),
-    })
   )
 );
-
-Effect.runPromise(crawlWithCheckpoints.pipe(Effect.provide(runtimeLayer)));
 ```
 
-`persistOperation` takes a `StateOperation`. Build one with `createStateOperation(delta, state,
-shouldSnapshot)`. The `full-state` strategy writes only `resultingState`; it does not use the
-delta.
-
-The program checks `listSessions` before `restore`, so a first run with no saved state starts
-cleanly.
+The crawl saves a `SpiderState` before it fetches anything. Each start URL is a pending request
+with the fingerprint `<url>:0`. When a site finishes, the crawl moves its fingerprint to
+`visitedFingerprints`, adds one to `totalProcessed`, and saves again.
 
 ### 3. Run it again after an interruption
 
-Run the same program. It restores the snapshot, skips the sites in `visitedFingerprints`, and
-crawls only the sites in `pendingRequests`. If the run completes, `cleanup` removes the session,
-and the next run starts from the full list.
+Run the same program. It finds the saved state, and `resume` crawls the URLs of its
+`pendingRequests`. `resume` keeps saving under the same key, and keeps the visited fingerprints
+and count from the first run. When the run completes, `deleteState` removes the session.
 
 ## Variations
 
-### List saved sessions
+### Sites crawled concurrently
 
-The backend must implement `listSessions`. If it does not, the call fails with a
-`PersistenceError`.
+`concurrency` lets several sites run at once. Each site is marked done when it finishes, in any
+order, so a stop keeps every finished site whatever the order.
 
-```typescript
-import { Effect } from 'effect';
-import { ResumabilityService } from '@jambudipa/spider';
+### Without `enableResumability`
 
-const listSessions = Effect.gen(function* () {
-  const resumability = yield* ResumabilityService;
-  const sessions = yield* resumability.listSessions();
-  for (const key of sessions) {
-    console.log(`${key.id} (${key.name}) from ${key.timestamp.toISOString()}`);
-  }
-});
-```
+`crawl` with `saveState` and `resume` both fail with `ConfigError` (field `enableResumability`)
+when the flag is off.
 
-### Choose a different strategy
+### Failures while saving or loading
 
-`ResumabilityConfig.strategy` accepts `'full-state'`, `'delta'`, `'hybrid'`, or `'auto'`. The
-`delta` and `hybrid` strategies need a backend that implements the delta methods (`saveDelta`,
-`loadDeltas`, and, for `hybrid`, the snapshot methods), and they rebuild state by replaying
-deltas. `'auto'` selects `hybrid`, `delta`, or `full-state` from the backend's `capabilities`.
-Call `resumability.getInfo()` to see the selected strategy. See the
-[resumability reference](../reference/resumability.md) for each strategy and backend.
+A failed save fails the crawl with `StateError` (`operation: 'save'`), so lost progress is never
+silent. `resume` fails with `StateError` (`operation: 'load'`) when the load fails or no state
+exists for the key.
 
-### Use Redis or PostgreSQL
+### Use `ResumabilityService`
 
-`ResumabilityConfigs.redis(client)` and `ResumabilityConfigs.postgres(client)` build a
-configuration from a client that the application owns. Both default to the `hybrid` strategy.
-Test the restore path against the backend before you depend on it.
-
-### Crawl several sites concurrently
-
-The program crawls one site at a time so that each checkpoint marks a finished site. If you pass
-several start URLs to one `crawl` call, the call returns only when every site is done, so a
-checkpoint can only record the whole batch.
-
-### Why not `spider.resume`?
-
-`spider.resume(stateKey, sink)` fails with a `ConfigError` unless `enableResumability: true` is
-set, and it needs `SpiderSchedulerService` in the context. In this version it reads the
-scheduler's in-memory state rather than the backend, and it does not crawl the
-`pendingRequests` of a `SpiderState`. Call `spider.crawl` with the restored URLs, as in step 2.
+`ResumabilityService` adds strategies (`full-state`, `delta`, `hybrid`) on top of a backend for
+code that writes its own snapshots. `crawl` and `resume` do not use it; pass the backend itself
+as the persistence. See the [resumability reference](../reference/resumability.md).
 
 ## Related
 
-- [Resumability reference](../reference/resumability.md) — `ResumabilityService`,
-  `StorageBackend`, strategies, and backends.
+- [Spider reference](../reference/spider.md) — `crawl`'s `saveState` option and `resume`.
+- [Resumability reference](../reference/resumability.md) — backends and strategies.
 - [Scheduler reference](../reference/scheduler.md) — `SpiderState`, `SpiderStateKey`, and
   `PriorityRequest`.
-- [Spider reference](../reference/spider.md) — `crawl` and `resume`.
-- [How to stop a crawl early](stop-a-crawl-early.md) — end a crawl cleanly before you save.
+- [How to stop a crawl early](stop-a-crawl-early.md) — end a crawl cleanly before you resume.

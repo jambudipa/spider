@@ -88,3 +88,48 @@ describe('crawl saveState (docs/bugs.md #2)', () => {
     expect(saves.at(-1)?.totalProcessed).toBe(2);
   });
 });
+
+describe('resume (docs/bugs.md #1)', () => {
+  it('should crawl the pending requests of the state that persistence holds', async () => {
+    serve();
+    const { saves, persistence } = recordingPersistence();
+    const request = (url: string) =>
+      new PriorityRequest({
+        request: { url, depth: 0 },
+        priority: 0,
+        timestamp: new Date('2026-01-01T00:00:00Z'),
+        fingerprint: `${url}:0`,
+      });
+    saves.push(
+      new SpiderState({
+        key,
+        pendingRequests: [request('https://c.test/'), request('https://d.test/')],
+        visitedFingerprints: ['https://done.test/:0'],
+        totalProcessed: 1,
+      })
+    );
+    const urls: string[] = [];
+    const result = await Effect.runPromise(
+      Effect.gen(function* () {
+        const spider = yield* SpiderService;
+        return yield* spider.resume(
+          key,
+          Sink.forEach((r: CrawlResult) =>
+            Effect.sync(() => void urls.push(r._tag === 'ok' ? r.pageData.url : r.url))
+          ),
+          persistence
+        );
+      }).pipe(Effect.provide(spiderLayer(true)))
+    );
+    expect(urls.sort()).toEqual(['https://c.test/', 'https://d.test/']);
+    expect(result).toMatchObject({ resumed: true, sessionId: 'resume-test', urlsProcessed: 2 });
+    const last = saves.at(-1);
+    expect(pending(last)).toEqual([]);
+    expect(last?.visitedFingerprints).toEqual([
+      'https://done.test/:0',
+      'https://c.test/:0',
+      'https://d.test/:0',
+    ]);
+    expect(last?.totalProcessed).toBe(3);
+  });
+});

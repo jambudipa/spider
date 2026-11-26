@@ -1,460 +1,122 @@
-# Spider Architecture and Design Philosophy
+---
+title: About Spider's architecture
+doc-type: explanation
+sources: [src/lib/Spider/Spider.service.ts, src/lib/Config/SpiderConfig.service.ts, src/lib/Logging/SpiderEventSink.ts, src/lib/Scraper/Scraper.service.ts, src/lib/HttpAdapter/, src/lib/Robots/Robots.service.ts, src/lib/UrlDeduplicator/UrlDeduplicator.service.ts, src/lib/LinkExtractor/LinkExtractor.service.ts, src/lib/Resumability/, src/lib/Middleware/SpiderMiddleware.ts, src/index.ts]
+---
 
-This document explains the architectural decisions, design patterns, and principles that underlie the Spider web scraping library.
+# About Spider's architecture
 
-## Core Design Philosophy
+> **TL;DR:** Spider is a set of Effect services. `SpiderService` is the crawler; you build it from a `SpiderConfig` and a `SpiderEventSink`, and it builds its own robots, scraper, deduplicator and link-extractor services. Each start domain gets its own queue, deduplicator and pool of worker fibers, and every result passes through one shared channel to your sink, one at a time. Fetch failures become data in that stream rather than failures of the crawl.
 
-Spider is built around several key principles that guide its architecture and implementation:
+This page explains how a crawl is put together and why. It is background reading. For the steps, start with the [getting-started tutorial](../tutorials/getting-started.md); for the exact contracts, see the [Spider reference](../reference/spider.md) and the [configuration reference](../reference/configuration.md).
 
-### 1. Respectful Scraping by Default
+## Why Effect
 
-Spider is designed to be a "good citizen" of the web. This means:
+A crawler spends its life waiting on things that fail: DNS, TLS handshakes, slow servers, rate limits, parsers fed broken markup. It also runs many of those waits at once, and it must be able to stop them cleanly. Effect gives Spider three things that make that manageable.
 
-- **Robots.txt compliance is enabled by default** - The library automatically checks and respects robots.txt files
-- **Built-in rate limiting** - Prevents overwhelming target servers with too many simultaneous requests
-- **Configurable delays** - Ensures appropriate time gaps between requests
-- **Proper User-Agent identification** - Clearly identifies the scraper to server administrators
+- **Typed failures.** A fetch can fail in a small, named set of ways, and the type system carries them. Retry policy can then match on a failure kind instead of on a string.
+- **Structured concurrency.** Workers are child fibers of the crawl. When the crawl ends or is interrupted, its workers, monitors and queues end with it. Nothing keeps running in the background after `crawl` returns.
+- **Services and layers.** Every dependency is a service that a layer provides. You can swap a dependency, such as the event sink or the HTTP adapter, without touching the crawler.
 
-This approach reflects a philosophy that web scraping should be sustainable and ethical. By being respectful by default, Spider helps maintain the health of the web ecosystem while still enabling legitimate data collection.
+The cost is that a Spider program is an Effect program. You cannot call `crawl` and await a promise without first building a layer and running an effect. The library accepts that cost because the alternative, a promise-based crawler with ad-hoc cancellation, cannot stop a crawl in the middle of a retry chain.
 
-### 2. Effect-Based Functional Programming
+## The services and how they compose
 
-Spider leverages the Effect library for functional programming patterns:
+`SpiderService.layer` needs two things from you and builds the rest itself:
 
-**Why Effect?**
-- **Type-safe error handling** - Errors are part of the type system, not runtime surprises
-- **Composable operations** - Complex scraping workflows can be built from simple, reusable components
-- **Resource management** - Automatic cleanup of connections, files, and other resources
-- **Concurrent processing** - Built-in support for parallelism with proper backpressure
-
-This choice reflects a belief that web scraping involves many complex, potentially failing operations that benefit from explicit error handling and composable design patterns.
-
-### 3. Service-Based Architecture
-
-Spider uses Effect services for modular architecture:
-
-- **Separation of concerns** - Each service handles a specific aspect (HTTP clients, cookie management, logging)
-- **Composable behaviour** - Combine services using Effect layers to create custom functionality
-- **Extensibility** - Add new services without modifying core implementations
-- **Testing isolation** - Each service can be mocked and tested independently
-- **Dependency injection** - Services declare their dependencies through the type system
-
-### 4. Resumability as a First-Class Feature
-
-Long-running web scraping operations are inherently fragile. Spider treats resumability not as an afterthought, but as a core architectural concern:
-
-- **State persistence strategies** - Multiple approaches for saving and restoring scraping state
-- **Pluggable storage backends** - File, database, or distributed storage options
-- **Granular state management** - Track individual URL processing states, not just overall progress
-- **Error recovery** - Graceful handling of partial failures and network interruptions
-
-## Architectural Overview
-
-```
-┌──────────────────────────────────────────────────────────────────┐
-│                     SpiderService (Context.Service)              │
-│  ┌────────────────────────────────────────────────────────────┐  │
-│  │                 Effect Layer Dependencies                  │  │
-│  │  SpiderConfig → SpiderService.layer ← SpiderEventSink      │  │
-│  │                       ↓                                    │  │
-│  │ RobotsService · ScraperService · UrlDeduplicatorService    │  │
-│  │ LinkExtractorService                                       │  │
-│  └────────────────────────────────────────────────────────────┘  │
-│                              │                                   │
-│    ┌─────────────────────────▼───────────────────────────────┐   │
-│    │               Core Crawling Engine                      │   │
-│    │  ┌─────────────┐ ┌─────────────┐ ┌─────────────────────┐│   │
-│    │  │   URL       │ │   Page      │ │    Link             ││   │
-│    │  │   Queue     │ │   Scraper   │ │    Extractor        ││   │
-│    │  │   Manager   │ │             │ │                     ││   │
-│    │  └─────────────┘ └─────────────┘ └─────────────────────┘│   │
-│    └─────────────────────────────────────────────────────────┘   │
-│                            │                                     │
-│  ┌─────────────────────────▼─────────────────────────────────┐   │
-│  │              Effect Streams & Sinks                       │   │
-│  │  ┌─────────────┐ ┌─────────────┐ ┌─────────────────────┐  │   │
-│  │  │   Stream    │ │    Sink     │ │   Error             │  │   │
-│  │  │ Processing  │ │ Collection  │ │   Handling          │  │   │
-│  │  └─────────────┘ └─────────────┘ └─────────────────────┘  │   │
-│  └───────────────────────────────────────────────────────────┘   │
-└──────────────────────────────────────────────────────────────────┘
+```text
+SpiderService.layer
+├── needs from you
+│   ├── SpiderConfig       configuration, from SpiderConfig.layer or SpiderConfig.layerWith(...)
+│   └── SpiderEventSink    where progress events go, for example SpiderEventSinkNoop
+└── builds internally
+    ├── RobotsService          fetches, caches and applies robots.txt
+    ├── ScraperService         fetches a page through the HTTP adapter and parses it into PageData
+    ├── UrlDeduplicatorService remembers which URLs a domain has already claimed
+    └── LinkExtractorService   finds links in fetched HTML
 ```
 
-## Core Components
+The spider reads its configuration once, when the layer is built, and keeps it. That is why `crawl` does not list `SpiderConfig` as a requirement: the configuration belongs to the spider instance, not to each call.
 
-### SpiderService - The Main Orchestrator
+The event sink is also captured at construction, so the sink you provide to `SpiderService.layer` is the one every crawl of that instance uses. Logging is different. Spider's log calls run in the fiber that calls `crawl`, so they use the logger of *your* program. A logger layer placed inside the spider's own `Layer.provide` does not reach the crawl. [How to observe crawl events and logs](../how-to/observe-crawl-events-and-logs.md) shows where to put it.
 
-The `SpiderService` is implemented as a `Context.Service` that coordinates crawling operations:
+### Services outside the crawl
 
-**Responsibilities:**
-- Manage URL queues and crawling state
-- Coordinate page fetches through `ScraperService` and the configured `HttpAdapter`
-- Stream results through Effect Sinks
-- Handle configuration and dependency injection
-- Provide the public crawling API
+`src/index.ts` exports more services than the crawler uses. `BrowserEngineService`, `InteractionDiscoveryService`, `SessionValidationService`, `WebScrapingEngine`, the HTTP client services (`CookieManager`, `SessionStore`, `TokenExtractor`, `EnhancedHttpClient`), `StateManager` and `WorkerHealthMonitor` are independent tools. You compose them yourself. `SpiderService` does not call them.
 
-**Design Pattern:** Service Pattern with Effect - Uses dependency injection and functional composition for modularity.
+The middleware classes are in the same position. `MiddlewareManager`, `RateLimitMiddleware`, `LoggingMiddleware`, `UserAgentMiddleware` and `StatsMiddleware` process request and response values that you pass to them. `crawl` does not run a middleware chain, and `SpiderConfig` has no middleware option. To change requests that the crawler sends, use a custom [HTTP adapter](../how-to/use-a-custom-http-adapter.md).
 
-### Service Composition - Layered Architecture
+Keeping these services separate keeps the crawler's dependency graph small. A consumer who only wants HTTP crawling does not pay for Playwright, and a consumer who drives a browser does not need the crawler at all.
 
-Spider uses Effect layers for service composition:
+## What happens during a crawl
 
-```typescript
-// Service dependencies are declared in the type system
-spider.crawl(urls, sink) // Requires: SpiderService
-  └── SpiderService.layer
-      ├── SpiderConfig       // Caller-provided configuration layer
-      ├── SpiderEventSink    // Caller-provided event sink layer
-      ├── RobotsService.layer
-      ├── ScraperService.layer
-      ├── UrlDeduplicatorService.layer
-      └── LinkExtractorService.layer
-```
+### Before any page is fetched
 
-**Key Benefits:**
-- **Type-safe dependencies** - Dependencies are checked at compile time
-- **Composable layers** - Mix and match service implementations
-- **Testable isolation** - Replace any layer with mock implementations
-- **Resource management** - Automatic cleanup through Effect scopes
+`crawl` accepts one URL, a `StartUrlEntry`, or a list of either. It first removes duplicate start URLs, using the configured domain-equivalence rules. It then probes each start URL, and any `fallbackUrls`, with a `HEAD` request, and picks the first that answers. A `StartUrlChosen` event records the choice.
 
-### Effect-Based Service Architecture
+Each chosen start URL becomes its own *domain crawl*. Domain crawls run in parallel, up to the `concurrency` setting.
 
-Spider uses Effect `Context.Service` classes for dependency injection:
+### Inside a domain crawl
 
-```typescript
-// SpiderService uses Context.Service and exposes a layer.
-export class SpiderService extends Context.Service<SpiderService>()(
-  '@jambudipa/spider',
-  { /* implementation */ }
-) {
-  static readonly layer: Layer.Layer<SpiderService, SpiderConfig | SpiderEventSink>;
-}
+Each domain crawl owns:
 
-// Consumers access services through Effect.gen
-const program = Effect.gen(function* () {
-  const spider = yield* SpiderService;
-  
-  const collectSink = Sink.forEach((result) => 
-    Effect.sync(() => console.log(result.pageData.title))
-  );
-  
-  yield* spider.crawl(['https://example.com'], collectSink);
-});
-```
+- an unbounded queue of crawl tasks, each with a URL and a depth;
+- a fresh URL deduplicator, so one domain's history never affects another;
+- `maxConcurrentWorkers` worker fibers;
+- a worker-health monitor and a failure detector, which log warnings when workers stop reporting or the domain stops making progress.
 
-**Benefits:**
-- **Testability** - Easy to provide mock implementations for testing
-- **Configurability** - Different layers for different environments
-- **Composition** - Services can depend on other services cleanly
+A worker repeats one loop. It takes a task and asks the deduplicator to claim the URL. It then checks the URL against the configuration filters and against `robots.txt`. It waits for the robots `Crawl-delay`, capped by `maxRobotsCrawlDelayMs`, and then for `requestDelayMs`. Then it asks `ScraperService` to fetch and parse the page, under the `fetchRetry` schedule. On success it emits `PageScraped`, sends a `CrawlResultOk` to the result channel, and, while the depth is below `maxDepth`, queues the page's links. Links are followed only on the start domain.
 
-## Data Flow Architecture
+The domain ends when its queue is empty and no worker is busy, or when `maxPages` is reached, or when a stop signal arrives. Exactly one `DomainComplete` event reports how it ended.
 
-### 1. Request Processing Flow
+Politeness lives in this loop. `requestDelayMs` is a wait inside each worker, not a rate for the whole domain, so a domain with five workers can send about five requests per delay period. The options `maxConcurrentRequests` and `maxRequestsPerSecondPerDomain` are part of `SpiderConfig`, but the crawl loop does not read them. To be gentler with a site, lower `maxConcurrentWorkers` or raise `requestDelayMs`.
 
-```
-URL Input → Configuration Check → URL Queue → ScraperService → HttpAdapter → Response
-```
+### The result channel
 
-**Configuration Check:** URLs are validated against allowed domains, protocols, and file extension filters from SpiderConfig.
+Every domain crawl writes to one shared channel, and one fiber reads that channel into your sink. This design has two consequences:
 
-**URL Queue:** Internal queue management handles depth tracking, deduplication, and crawling limits (maxPages, maxDepth).
+- **Your sink never runs concurrently with itself.** A sink that appends to a file or a database table does not need its own lock, even when many domains crawl at once.
+- **A slow sink can hold results in memory.** By default the channel is unbounded, and each buffered `CrawlResultOk` holds a page's full HTML. Set `resultChannelCapacity` to a number and workers wait when the channel is full, so fetching slows to the speed of the sink. [How to bound the result channel](../how-to/backpressure.md) covers the trade-off.
 
-**ScraperService:** Parses pages after the configured `HttpAdapter` fetches each response.
+When every domain has finished, the crawl closes the channel, waits for the sink to drain it, emits `SpiderComplete`, and returns. If your sink fails, the crawl fails with that error.
 
-**HttpAdapter:** The default undici adapter fetches pages. A configuration option can select a custom adapter per request.
+## Failures are data
 
-**Observability:** Effect log calls use the standard `Logger` system. Typed lifecycle events use `SpiderEventSink`.
+A page that cannot be fetched does not fail `crawl`. After the `fetchRetry` schedule runs out, the worker sends a `CrawlResultError` to the sink. That value carries a `PageFetchError`, with a `kind` (`timeout`, `dns`, `http_4xx`, `http_429`, `http_5xx`, `connection_refused` or `other`), the number of attempts, and the time spent.
 
-### 2. Response Processing Flow
+This choice makes a crawl of a thousand pages with three broken links a successful crawl that reports three errors, which is what a caller usually wants. It also puts every outcome in one place, the sink, so you do not need to watch the result stream and the error channel separately.
 
-```
-HTTP Response → Status Check → HTML Parse → Metadata Extract → Link Extract → Sink Processing
-```
+An HTTP error response is not automatically a failure. The default adapter returns 4xx and 5xx responses as ordinary pages with their status code, because a server that answered did answer. A custom adapter can choose to fail on a status code instead, so that `fetchRetry` retries it.
 
-**Status Check:** HTTP status codes are evaluated to determine success, redirect handling, or error conditions.
+Spider has a second, coarser retry layer above `fetchRetry`: `domainRetry` reruns a whole domain whose start URL failed. [About the retry layers](retry-layers.md) explains why there are two.
 
-**HTML Parse:** HTML content is parsed to extract title, meta tags, and other structured information.
+## Two observability channels
 
-**Metadata Extract:** Common metadata (description, keywords, Open Graph, Twitter Cards) is automatically extracted.
+Spider reports in two ways, and they serve different readers.
 
-**Link Extract:** All links are discovered and filtered based on domain restrictions, depth limits, and file extension filters.
+- **Events** (`SpiderEventSink`) are typed values with a fixed shape, such as `PageScraped`, `RobotsBlocked` and `DomainComplete`. They are for programs: progress bars, metrics, stored crawl summaries, test assertions. Because they are part of the public API, their fields are a contract.
+- **Logs** (Effect `Logger`) are messages for people diagnosing a problem. They carry structured annotations, but their wording can change between releases.
 
-**Sink Processing:** The `CrawlResult` with `PageData` is streamed through the provided Sink for consumer processing.
+Keeping them apart means you can discard all logs in production and still have reliable progress data, or turn on debug logs without changing what your dashboard receives.
 
-### 3. Stream Processing Flow
+## Configuration as a value
 
-```
-Crawl Results → Effect Stream → Sink Processing → Consumer Effects
-```
+`makeSpiderConfig` validates the options and returns a `SpiderConfigService` value. Invalid combinations, such as a `domainRetry` with `enabled: true` and `maxPasses: 1`, are rejected when you build the configuration, not halfway through a crawl. Because the configuration is a plain value, a crawl can derive a variant of it, which is how `domainRetry.passOverrides` applies a different `fetchRetry` to retry passes only.
 
-**Effect Streams:** Results are processed as they're generated, not collected in memory.
+## Resumability
 
-**Sink Processing:** Consumers define Sinks to handle results (collect, transform, save to disk, etc.).
+Resumability is a separate service, not a mode of the crawler. `ResumabilityService` owns how crawl state is stored, through a persistence strategy and a storage backend such as `FileStorageBackend` or `PostgresStorageBackend`. `spider.resume` needs `enableResumability: true` and a `SpiderSchedulerService`. It reads the pending URLs from the saved state and crawls them again with `crawl`. [How to use resumable operations](../how-to/resumable-operations.md) shows the wiring.
 
-**Backpressure Handling:** Effect automatically manages backpressure if consumers can't keep up with results.
+## Trade-offs
 
-**Error Isolation:** Errors in result processing don't stop the crawling operation.
+- **Per-domain isolation over global coordination.** Each domain has its own queue, deduplicator and workers. Domains cannot slow each other down or share a bug in their state, but the spider has no global page budget: `maxPages` applies to each domain.
+- **Start-domain restriction is fixed.** The crawler always stays on the domain of each start URL, as `domainEquivalence` defines it: `www.` and subdomain handling decide what counts as the same domain. With several start URLs, `allowedDomains` and `blockedDomains` are ignored, and a warning is logged. This rules out accidental crawls of the open web. The price is that a crawl cannot follow a link to an unrelated domain; list that domain as another start URL instead.
+- **A sink that serialises.** One reader for all results makes sinks simple to write, but a sink that does slow work in-line becomes the bottleneck. Fork slow work, or bound the channel.
 
-## Concurrency Model
+## Related
 
-Spider uses Effect for built-in concurrency management:
-
-### Configuration-Based Concurrency
-
-```typescript
-// Concurrency is controlled through SpiderConfig
-const config = makeSpiderConfig({
-  maxConcurrentWorkers: 3,  // Maximum parallel requests
-  requestDelayMs: 1000,     // Delay between requests
-  maxPages: 100,            // Total page limit
-  maxDepth: 3,              // Crawling depth limit
-  // The spider applies this policy to page fetches.
-  fetchRetry: {
-    maxAttempts: 3,
-    baseBackoffMs: 1000,
-    retryOn: ['timeout', 'http_5xx', 'http_429'],
-  },
-});
-```
-
-### Backpressure Management
-
-The system automatically handles backpressure when:
-- Target servers respond slowly
-- Storage backends can't keep up with state changes
-- Memory usage approaches configured limits
-
-**Implementation:** Effect's built-in backpressure mechanisms ensure that slow consumers don't cause memory buildup in producers.
-
-### Error Isolation
-
-Errors in one part of the system don't cascade to other parts:
-
-- **Request failures** don't stop other concurrent requests
-- **Storage failures** don't prevent scraping from continuing
-- **Middleware errors** are isolated to specific middleware components
-
-## Memory Management
-
-Spider is designed for long-running operations that may process thousands or millions of URLs:
-
-### Sink-Based Processing
-
-Results are processed through Effect Sinks for memory efficiency:
-
-```typescript
-// Process results as they arrive, not collecting in memory
-const program = Effect.gen(function* () {
-  const spider = yield* SpiderService;
-  
-  // Define how to process each result
-  const processSink = Sink.forEach((result: CrawlResult) =>
-    Effect.sync(() => {
-      console.log(`Crawled: ${result.pageData.title}`);
-      // Process result without storing in memory
-    })
-  );
-  
-  // Results stream through the sink as they're generated
-  yield* spider.crawl(['https://example.com'], processSink);
-});
-```
-
-### Garbage Collection Friendly
-
-- **Weak references** for caches that can be cleaned up under memory pressure
-- **Bounded queues** prevent unlimited memory growth
-- **Configurable limits** allow tuning for available system resources
-
-### Resource Cleanup
-
-Effect ensures that resources are properly cleaned up:
-
-```typescript
-const scrapingOperation = Effect.gen(function* () {
-  // Services are acquired through dependency injection
-  const spider = yield* SpiderService;
-  // If an error occurs here, the crawl and its resources are still cleaned up.
-  const collectSink = Sink.collectAll<CrawlResult>();
-  yield* spider.crawl(['https://example.com'], collectSink);
-}).pipe(
-  // Automatic cleanup happens here, even on errors
-  Effect.scoped
-);
-```
-
-## Error Handling Philosophy
-
-Spider uses Effect tagged errors for precise error handling:
-
-### Tagged Error Types
-
-**NetworkError:**
-- Connection failures, timeouts, DNS issues
-- Handled by the configured page-fetch retry policy
-
-**ParseError:**
-- JSON parsing failures, malformed content
-- Logged and skipped to continue processing
-
-**TimeoutError:**
-- Request timeouts, operation timeouts
-- Handled with configurable retry strategies
-
-**ConfigurationError:**
-- Invalid configuration values
-- Fail fast during program setup
-
-### Error Context Preservation
-
-Effect tagged errors preserve context for debugging:
-
-```typescript
-// Tagged errors include relevant context
-class NetworkError extends Data.TaggedError('NetworkError')<{
-  url: string;
-  method: string;
-  statusCode?: number;
-  cause?: unknown;
-}> {}
-
-// Inspect typed crawl failures in the sink.
-const program = Effect.gen(function* () {
-  const sink = Sink.forEach<CrawlResult>((result) =>
-    CrawlResult.isError(result)
-      ? Effect.logWarning(`${result.error.kind}: ${result.url}`)
-      : Effect.void
-  );
-
-  const spider = yield* SpiderService;
-  yield* spider.crawl(['https://example.com'], sink);
-});
-```
-
-### Graceful Degradation
-
-The system is designed to continue operating even when parts fail:
-
-- **Storage failures** → Continue scraping without persistence
-- **Robots.txt unreachable** → Assume allowed with warning
-- **Link extraction failures** → Process page content without following links
-
-## Extensibility Points
-
-Spider provides several extension points through Effect services:
-
-### Custom Service Implementations
-
-```typescript
-// Provide a custom page-fetch adapter through SpiderConfig.
-const customAdapter: HttpAdapter = {
-  fetch: (request) =>
-    Effect.succeed({
-      url: request.url,
-      statusCode: 200,
-      headers: {},
-      body: '<html></html>',
-    }),
-};
-
-const config = makeSpiderConfig({ httpAdapter: customAdapter });
-const spiderLayer = SpiderService.layer.pipe(
-  Layer.provide(
-    Layer.mergeAll(SpiderConfig.layerWith(config), SpiderEventSinkNoop)
-  )
-);
-```
-
-### Custom Observability
-
-Use `Logger.layer` to route `Effect.log*` calls. Provide a custom `SpiderEventSink` layer to consume typed crawl events. These two surfaces are independent.
-
-### Custom Sink Processing
-
-```typescript
-// Create custom result processing logic
-const customProcessingSink = Sink.forEach((result: CrawlResult) =>
-  Effect.gen(function* () {
-    // Custom processing for each crawled page
-    const pageData = result.pageData;
-    
-    // Extract custom data using Cheerio
-    const $ = cheerio.load(pageData.html);
-    const customData = {
-      title: pageData.title,
-      links: pageData.links?.length || 0,
-      images: $('img').length,
-      forms: $('form').length
-    };
-    
-    // Save to custom storage, send to API, etc.
-    console.log(`Custom data for ${pageData.url}:`, customData);
-  })
-);
-
-// Use with spider
-const program = Effect.gen(function* () {
-  const spider = yield* SpiderService;
-  yield* spider.crawl(['https://example.com'], customProcessingSink);
-});
-```
-
-## Performance Considerations
-
-### Optimisation Strategies
-
-**Connection Pooling:** HTTP connections are reused across requests to the same domain.
-
-**DNS Caching:** Domain name resolution results are cached to reduce lookup time.
-
-**Content Compression:** Requests accept gzip/deflate compression to reduce bandwidth.
-
-**Selective Processing:** Only requested data is extracted from pages to reduce CPU usage.
-
-### Scaling Patterns
-
-**Horizontal Scaling:** Multiple Spider instances can coordinate through shared cookie storage and result sinks.
-
-**Vertical Scaling:** Single instances are tuned through SpiderConfig parameters (maxConcurrentWorkers, requestDelayMs, maxPages).
-
-**Hybrid Approaches:** Combine multiple strategies based on use case requirements.
-
-## Design Trade-offs
-
-### Complexity vs. Flexibility
-
-**Trade-off:** The middleware and service architecture adds complexity compared to a simple scraping script.
-
-**Rationale:** The complexity pays off for non-trivial scraping needs where requirements change over time.
-
-### Memory vs. Resumability
-
-**Trade-off:** Storing state for resumability uses memory and storage resources.
-
-**Rationale:** The ability to resume long-running operations is crucial for production scraping scenarios.
-
-### Performance vs. Respectfulness
-
-**Trade-off:** Built-in delays and rate limiting reduce scraping speed.
-
-**Rationale:** Sustainable scraping practices are more important than maximum speed.
-
-## Future Architecture Evolution
-
-The architecture is designed to accommodate future enhancements:
-
-### Planned Extensions
-
-- **Additional HTTP Services** - WebSocket support, GraphQL client integration
-- **Enhanced Storage Services** - Redis-based cookie management, database result storage
-- **Advanced Sink Implementations** - Streaming to message queues, real-time processing
-- **Observability Integration** - OpenTelemetry tracing, metrics collection services
-- **Browser Automation Services** - Playwright/Puppeteer integration for JavaScript-heavy sites
-
-### Architectural Principles for Evolution
-
-- **Backward Compatibility** - New features won't break existing code
-- **Gradual Adoption** - New capabilities are opt-in, not mandatory
-- **Performance Preservation** - Enhancements won't degrade existing performance characteristics
-
-This architecture reflects years of experience with web scraping challenges and is designed to handle both simple scripts and production-scale data collection operations.
+- [Spider reference](../reference/spider.md) and [configuration reference](../reference/configuration.md).
+- [Events reference](../reference/events.md).
+- [Web scraping concepts](web-scraping-concepts.md).
+- [About the retry layers](retry-layers.md).
+- [Robots.txt: availability is not permission](robots-availability-and-permission.md).

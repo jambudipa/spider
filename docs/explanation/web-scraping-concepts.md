@@ -1,337 +1,96 @@
-# Understanding Web Scraping Concepts
+---
+title: About web scraping concepts
+doc-type: explanation
+sources: [src/lib/Spider/Spider.service.ts, src/lib/Config/SpiderConfig.service.ts, src/lib/Robots/Robots.service.ts, src/lib/PageData/PageData.ts, src/lib/HttpAdapter/, src/lib/BrowserEngine/BrowserEngine.service.ts, src/lib/InteractionDiscovery/InteractionDiscovery.service.ts, src/lib/SessionValidation/SessionValidation.service.ts, src/lib/HttpClient/, src/lib/utils/url-deduplication.ts]
+---
 
-This document explains the fundamental concepts, challenges, and best practices of web scraping to help you understand why Spider is designed the way it is.
+# About web scraping concepts
 
-## What is Web Scraping?
+> **TL;DR:** Web scraping has two halves: discovering pages (crawling) and pulling data out of them (extraction). Both happen on a network you do not control, against sites that may not want you, so a scraper must be polite, expect failure, and know the limits of what plain HTTP can see. This page explains those problems and the position Spider takes on each one.
 
-Web scraping is the process of programmatically extracting data from websites. Unlike human users who interact with web pages through browsers, scrapers make HTTP requests directly to web servers and parse the returned HTML to extract structured data.
+This page is background for anyone new to scraping, or new to how Spider thinks about it. For the mechanics of the crawler itself, read [About Spider's architecture](architecture.md).
 
-### Why Web Scraping Matters
+## Crawling and extraction are different jobs
 
-**Data Availability:** Much of the world's information exists only on the web, often in formats that aren't directly machine-readable.
+*Crawling* is discovery: start from some URLs, fetch them, find links, and decide which links to fetch next. *Extraction* is reading: take one fetched page and turn it into the values you care about, such as a title, a price or a list of image URLs.
 
-**Business Intelligence:** Companies need to monitor competitors, track prices, or gather market intelligence from publicly available web sources.
+Spider's `crawl` does both, but it keeps them apart. Discovery is breadth-first from each start URL. `maxDepth` limits how many links away from the start a page may be, `maxPages` limits how many URLs one domain may claim, and a deduplicator makes sure each URL is visited once. Extraction gives you a `PageData` for every page: the URL, status code, headers, title, meta tags and the raw HTML. You can also pass an `extractData` map of CSS selectors to `crawl`, and Spider fills in `pageData.extractedData`; in the current release it does so for the start pages only, not for the pages that links lead to. For every other page, and for anything more specialised, such as XPath, regular expressions or embedded JSON, you parse `pageData.html` yourself.
 
-**Research and Analysis:** Academics and researchers often need to collect large datasets from multiple web sources for analysis.
+The split matters because the two halves fail differently. A discovery bug sends the crawl to the wrong pages or to too many; an extraction bug fetches the right pages and reads them wrong. Keeping them separate lets you test extraction against a saved page without crawling anything. [How to extract data](../how-to/data-extraction.md) covers the extraction side.
 
-**Automation:** Many manual data collection tasks can be automated through scraping, saving time and reducing errors.
+## Deciding which URLs are the same
 
-## Core Challenges in Web Scraping
+The web has many spellings for one page: `http` and `https`, with and without `www.`, with a trailing slash or a `#fragment`, with query parameters in a different order. A crawler that treats each spelling as a new page fetches the same content again and again, and on some sites it never finishes.
 
-### 1. Scale and Performance
+Spider normalises URLs before it compares them. The `domainEquivalence` setting decides how `www.`, subdomains and protocols compare, and the same rules decide which links stay on the start domain. The rules are a choice, not a fact. Some sites serve different content on `www.` and the bare domain, so the right setting depends on the site. The [URL deduplication reference](../reference/url-deduplication.md) lists the strategies.
 
-Modern web scraping often involves processing thousands or millions of pages. This creates several challenges:
+## Politeness
 
-**Concurrency Management:** Making too many simultaneous requests can overwhelm target servers or trigger anti-bot measures. Too few requests make scraping inefficiently slow.
+A crawler can send requests far faster than a person. Without limits it can slow a small site down for its real users, or look like an attack. Politeness is the set of habits that prevent this.
 
-**Memory Usage:** Processing large numbers of pages can lead to memory exhaustion if not properly managed. Spider addresses this with streaming architectures and bounded resource usage.
+### robots.txt
 
-**Storage Requirements:** Large-scale scraping generates substantial amounts of data that must be efficiently stored and processed.
+`robots.txt` is how a site publishes which paths automated clients should leave alone, and how long to wait between requests. Spider obeys it by default, and it applies `Crawl-delay` up to the cap that `maxRobotsCrawlDelayMs` sets.
 
-### 2. Reliability and Resilience
+The harder question is what to do when `robots.txt` cannot be read. Spider treats "the site has no rules" (a 404 or 410) differently from "the site did not answer" (a 5xx, a timeout, a connection failure). It allows the first and refuses the second. [Robots.txt: availability is not permission](robots-availability-and-permission.md) explains why.
 
-Web scraping operates in an inherently unreliable environment:
+### Pace and identity
 
-**Network Failures:** Internet connections are unreliable. Requests can timeout, connections can drop, and DNS resolution can fail.
+Spider waits `requestDelayMs` before each request, in each worker, and uses `maxConcurrentWorkers` workers per domain. The real pace on one site is therefore set by both numbers together. The [architecture page](architecture.md) explains where the delay sits in the worker loop.
 
-**Server Failures:** Target websites can be down, overloaded, or return error responses.
+Spider sends a `User-Agent` on every request, by default `JambudipaSpider/1.0`. A user agent that names your crawler and gives a contact address lets a site operator tell you about a problem instead of blocking you.
 
-**Changing Content:** Websites frequently change their structure, breaking scrapers that depend on specific HTML patterns.
+## Expect the network to fail
 
-**Anti-Bot Measures:** Many websites actively try to prevent scraping using rate limiting, IP blocking, CAPTCHA challenges, and JavaScript-based protection.
+Every request can fail: DNS can be slow, a TLS handshake can stall, a server can return 503 under load or 429 when you ask too often. Some failures are transient and worth retrying; some are permanent and are not.
 
-### 3. Ethics and Legal Considerations
+Spider's answer has three parts:
 
-Web scraping exists in a complex legal and ethical landscape:
+- It classifies each failure into a small set of kinds, such as `timeout`, `dns`, `http_5xx` and `http_429`, so a policy can say which kinds to retry.
+- It retries individual fetches with backoff (`fetchRetry`), and can rerun a whole domain whose start URL failed (`domainRetry`). [About the retry layers](retry-layers.md) explains why both exist.
+- When a fetch still fails, it reports the failure as a result in the stream, next to the successful pages, instead of failing the crawl.
 
-**Robots.txt Protocol:** This standard allows websites to specify which parts should not be accessed by automated tools. Spider respects robots.txt by default.
+## What plain HTTP cannot see
 
-**Terms of Service:** Many websites prohibit scraping in their terms of service, though the enforceability varies by jurisdiction.
+An HTTP crawler sees the HTML that the server sends. Many modern sites send very little HTML and build the page in the browser with JavaScript. Their links, text and asset URLs appear only after scripts run, or only after someone clicks a tab or opens a gallery.
 
-**Rate Limiting:** Excessive scraping can negatively impact website performance for regular users. Responsible scrapers implement appropriate delays and concurrency limits.
+For those sites, Spider's HTTP crawl reports success and finds almost nothing. That is the most dangerous kind of failure, because nothing looks wrong. Spider has two tools for it, both separate from `crawl`:
 
-**Copyright and Data Ownership:** The legal ownership of scraped data can be complex, varying by jurisdiction and data type.
+- `BrowserEngineService` drives a real browser through Playwright, so scripts run and the rendered page can be read.
+- `InteractionDiscoveryService` goes one step further: it operates declared controls on a page and records the requests that each control reveals. A sweep that reveals nothing is reported as a failure, not as an empty success. [About interaction-driven discovery](interaction-driven-discovery.md) explains that design.
 
-## Technical Challenges
+## Sessions and signed-in content
 
-### HTML Parsing and Data Extraction
+Some content exists only for a signed-in user. Scraping it means holding a session: cookies, tokens, sometimes a CSRF value that must be read from one page and sent back with the next request.
 
-**Dynamic Content:** Modern websites heavily use JavaScript to load content dynamically. Traditional HTTP-based scrapers only see the initial HTML, not content loaded by JavaScript.
+The crawl loop keeps no cookie jar of its own. Session work lives in separate services: `CookieManager`, `SessionStore`, `TokenExtractor` and `EnhancedHttpClient` for HTTP sessions, and `StateManager` for tokens. You can also pass a custom HTTP adapter that adds the headers your session needs.
 
-**Inconsistent Markup:** Web pages often have inconsistent or invalid HTML. Robust scrapers must handle these gracefully.
+Proving that a session works is harder than it looks. On a client-rendered application, a signed-out request often gets the same page shell and a 200 status as a signed-in one, so "not redirected to the login page" proves nothing. `SessionValidationService` checks a session against evidence that you declare, such as a marker that only a signed-in page shows. [How to validate a session](../how-to/validate-a-session.md) shows how, and [How to handle authentication](../how-to/authentication.md) covers the rest.
 
-**Anti-Scraping Techniques:** Websites may obfuscate class names, use honeypot links, or embed data in JavaScript to make scraping more difficult.
+## Anti-bot measures
 
-### Authentication and Session Management
+Sites defend against scrapers in layers. They limit request rates, look for request patterns that are too regular, check browser fingerprints, and, at the network edge, check the fingerprint of the TLS handshake itself (JA3 or JA4). Node's built-in HTTP client has one fixed handshake, and some content delivery networks reject it before any HTTP is exchanged.
 
-**Stateful Interactions:** Many valuable data sources require login or maintain session state. Scrapers must handle cookies, authentication tokens, and session management.
+Spider does not try to defeat these measures for you. It gives you places to plug in your own choices: a `userAgentStrategy` that can be static, rotate through a pool, or be computed per URL, and an `httpAdapter` slot for a client that presents a different TLS handshake. Whether you should use them on a particular site is a question about that site's terms and your purpose, not a technical one. [How to use a custom HTTP adapter](../how-to/use-a-custom-http-adapter.md) shows the adapter contract.
 
-**Multi-Factor Authentication:** Some sites require 2FA, email verification, or CAPTCHA solving, complicating automated access.
+## Memory and scale
 
-**Session Expiration:** Long-running scrapers must detect and handle session expiration gracefully.
+A crawl of a large site can produce more HTML than a machine can hold. Spider streams each result to your sink as soon as it is ready, so a sink that writes each page somewhere and forgets it keeps memory flat.
 
-### Rate Limiting and Politeness
+There is one catch. Between the workers and the sink sits a channel, and by default it has no limit. If the sink is slower than the fetching, for example because it writes to a database, results pile up in that channel, each with its full HTML. Giving the channel a capacity makes the workers wait for the sink. [How to bound the result channel](../how-to/backpressure.md) explains how to choose a size.
 
-**Request Throttling:** Making requests too quickly can trigger rate limiting or IP bans. Effective rate limiting requires understanding both global and per-domain limits.
+Long crawls also get interrupted. [How to use resumable operations](../how-to/resumable-operations.md) shows how to save crawl state and continue later, and [How to stop a crawl early](../how-to/stop-a-crawl-early.md) shows how to end one on purpose without waiting for every retry.
 
-**Adaptive Delays:** Some scrapers adjust their request rate based on server response times to be more polite.
+## Law and ethics
 
-**Backoff Strategies:** When rate limits are hit, scrapers need intelligent backoff strategies rather than simply retrying immediately.
+Spider can tell you what a site's `robots.txt` says. It cannot tell you whether scraping a site is lawful or fair. The rules depend on where you are, what you collect and what you do with it: terms of service, copyright and database rights, and data-protection law when the data is about people. Those questions need an answer before the first request, and the answer may be that you should ask for an API or for permission instead.
 
-## Spider's Approach to These Challenges
+The habits that keep a crawler polite also keep it defensible: obey `robots.txt`, identify yourself, go slowly, collect only what you need, and stop when an operator asks you to.
 
-### Respectful Scraping by Design
+## Related
 
-Spider embeds best practices directly into its architecture:
-
-**Default Politeness:** Rate limiting and request delays are enabled by default, not optional add-ons.
-
-**Robots.txt Integration:** Automatic checking and compliance with robots.txt rules.
-
-**Transparent Identification:** Clear User-Agent strings that identify the scraper to website operators.
-
-### Resilience Through Architecture
-
-**Effect-Based Error Handling:** Errors are part of the type system, forcing explicit handling of failure scenarios.
-
-**Automatic Retries:** Intelligent retry logic with exponential backoff for transient failures.
-
-**State Persistence:** Long-running operations can be paused and resumed, making them resilient to system restarts or network outages.
-
-**Resource Cleanup:** Automatic cleanup of connections, files, and other resources, even when errors occur.
-
-### Scalability Through Streaming
-
-**Bounded Memory Usage:** Results are processed as streams rather than collected in memory, allowing processing of arbitrarily large datasets.
-
-**Backpressure Management:** Automatic handling of situations where data producers outpace consumers.
-
-**Concurrent Processing:** Built-in support for concurrent requests with configurable limits.
-
-## Common Scraping Patterns
-
-### 1. Single Page Scraping
-
-The simplest form of web scraping involves extracting data from a single page:
-
-```typescript
-const result = await spider.scrape('https://example.com/page');
-const data = extractData(result.content);
-```
-
-**Use Cases:** 
-- Checking current price of a product
-- Getting latest news headlines
-- Extracting contact information from a specific page
-
-### 2. List Crawling
-
-Many scraping scenarios involve processing a list of known URLs:
-
-```typescript
-const urls = ['https://example.com/page1', 'https://example.com/page2'];
-for (const url of urls) {
-  const result = await spider.scrape(url);
-  processResult(result);
-}
-```
-
-**Use Cases:**
-- Processing search results
-- Scraping product catalogs with known URLs
-- Following a list of social media profiles
-
-### 3. Recursive Crawling
-
-More complex scenarios involve following links from page to page:
-
-```typescript
-await spider.crawl({
-  startUrls: ['https://example.com'],
-  maxDepth: 3,
-  shouldFollowLink: (url, fromUrl, depth) => {
-    // Custom logic to decide which links to follow
-    return url.includes('product') && depth < 2;
-  }
-});
-```
-
-**Use Cases:**
-- Crawling entire websites or sections
-- Following pagination links
-- Discovering content through navigation
-
-### 4. Form Submission and Authentication
-
-Some data requires interacting with forms or authenticated areas:
-
-```typescript
-// Login first
-await spider.scrape('https://example.com/login', {
-  method: 'POST',
-  body: { username: 'user', password: 'pass' }
-});
-
-// Then access protected content
-const protectedData = await spider.scrape('https://example.com/dashboard');
-```
-
-**Use Cases:**
-- Scraping personal accounts or dashboards
-- Accessing premium or gated content
-- Interacting with web applications
-
-## Data Extraction Strategies
-
-### CSS Selectors
-
-The most common approach uses CSS selectors to target specific elements:
-
-```typescript
-const extractData = {
-  title: { selector: 'h1', attribute: 'text' },
-  price: { selector: '.price', attribute: 'text', transform: parseFloat },
-  images: { selector: '.gallery img', attribute: 'src', multiple: true }
-};
-```
-
-**Advantages:**
-- Familiar to web developers
-- Powerful selection capabilities
-- Supported by all major parsing libraries
-
-**Challenges:**
-- Brittle when websites change their structure
-- May not work with dynamically generated content
-- Can be complex for deeply nested data
-
-### XPath Expressions
-
-XPath provides more powerful selection capabilities:
-
-```xpath
-//div[@class='product']//span[contains(@class, 'price')]/text()
-```
-
-**Advantages:**
-- More expressive than CSS selectors
-- Can navigate up the DOM tree
-- Better for complex conditional selections
-
-**Challenges:**
-- Less familiar to most developers
-- More complex syntax
-- Potential performance overhead
-
-### Regular Expressions
-
-Sometimes data extraction requires pattern matching within text:
-
-```typescript
-const pricePattern = /\$(\d+\.\d{2})/;
-const matches = content.match(pricePattern);
-const price = matches ? parseFloat(matches[1]) : null;
-```
-
-**Use Cases:**
-- Extracting data from unstructured text
-- Parsing embedded JSON or data formats
-- Finding patterns not easily targeted with selectors
-
-**Caution:** Regular expressions can be brittle and should be used judiciously.
-
-## Anti-Bot Countermeasures
-
-### Common Detection Methods
-
-**Rate-Based Detection:** Websites monitor request frequency and patterns. Requests that come too fast or too regularly may be flagged.
-
-**Behavioral Analysis:** Human users have distinctive browsing patterns (mouse movements, scroll patterns, time between clicks) that scrapers typically lack.
-
-**Browser Fingerprinting:** Websites can detect automation tools by examining browser characteristics like supported features, header patterns, and JavaScript execution environments.
-
-**Honeypot Links:** Invisible links that only automated tools would follow, used to identify scrapers.
-
-### Spider's Countermeasures
-
-**Respectful Defaults:** Built-in delays and rate limiting make scraping patterns less detectably non-human.
-
-**Configurable User Agents:** Support for rotating user agent strings to appear more diverse.
-
-**Cookie Management:** Proper handling of session cookies and authentication state.
-
-**Browser Integration:** Optional integration with real browser engines for JavaScript-heavy sites.
-
-## Legal and Ethical Considerations
-
-### The Legal Landscape
-
-Web scraping law varies significantly by jurisdiction and continues to evolve:
-
-**United States:** Courts have generally held that scraping publicly available data is legal, but violating terms of service or bypassing technical measures may not be.
-
-**European Union:** GDPR adds complexity when scraping personal data, requiring consideration of data protection regulations.
-
-**Other Jurisdictions:** Laws vary widely, and scrapers operating internationally must consider multiple legal frameworks.
-
-### Ethical Best Practices
-
-**Respect robots.txt:** This is the primary mechanism websites use to communicate their scraping preferences.
-
-**Be transparent:** Use clear User-Agent strings that identify your scraper and provide contact information.
-
-**Limit impact:** Don't negatively impact website performance for regular users through excessive requests.
-
-**Respect copyright:** Understand the legal status of the data you're collecting and how you plan to use it.
-
-**Honor opt-out requests:** If website operators ask you to stop scraping their site, respect their wishes.
-
-## Performance Optimization
-
-### Request Optimization
-
-**Connection Reuse:** HTTP keep-alive connections reduce the overhead of establishing new connections for each request.
-
-**Compression:** Accepting gzip/deflate encoding can significantly reduce bandwidth usage.
-
-**Conditional Requests:** Using If-Modified-Since headers can avoid re-downloading unchanged content.
-
-**DNS Caching:** Caching DNS resolution results reduces lookup time for subsequent requests to the same domain.
-
-### Parsing Optimization
-
-**Selective Parsing:** Only parse the parts of HTML documents that you actually need.
-
-**Streaming Parsers:** For very large documents, streaming parsers can reduce memory usage.
-
-**Parser Selection:** Different HTML parsers have different performance characteristics; choose based on your needs.
-
-### Concurrency Optimization
-
-**I/O Bound Operations:** Web scraping is typically I/O bound, so concurrency can significantly improve throughput.
-
-**Resource Limits:** Balance concurrency with resource usage to avoid overwhelming system resources.
-
-**Backpressure Handling:** Ensure that fast producers don't overwhelm slow consumers in your processing pipeline.
-
-## Future of Web Scraping
-
-### Emerging Challenges
-
-**Increased JavaScript Usage:** More websites rely heavily on JavaScript for content rendering, requiring browser-based scraping approaches.
-
-**Advanced Anti-Bot Systems:** Sophisticated machine learning-based detection systems are becoming more common.
-
-**Privacy Regulations:** Increasing privacy regulations worldwide affect what data can be collected and how it must be handled.
-
-### Technological Solutions
-
-**Headless Browsers:** Tools like Puppeteer and Playwright enable scraping of JavaScript-heavy sites.
-
-**Machine Learning:** ML techniques can help with adaptive rate limiting, content extraction, and bypassing certain anti-bot measures.
-
-**Distributed Scraping:** Cloud-based distributed scraping can provide scale and geographic diversity.
-
-**API Alternatives:** Many websites now provide APIs as alternatives to scraping, which can be more reliable and legally clearer.
-
-Understanding these concepts helps explain why Spider is designed with features like automatic rate limiting, robots.txt checking, resumable operations, and effect-based error handling. These aren't just nice-to-have features—they're responses to fundamental challenges in the web scraping domain.
+- [About Spider's architecture](architecture.md)
+- [Robots.txt: availability is not permission](robots-availability-and-permission.md)
+- [About interaction-driven discovery](interaction-driven-discovery.md)
+- [About the retry layers](retry-layers.md)
+- [Configuration reference](../reference/configuration.md)

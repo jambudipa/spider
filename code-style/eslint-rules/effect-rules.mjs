@@ -11,7 +11,7 @@ const FUNCTION_NODE_TYPES = new Set([
   'FunctionExpression',
 ]);
 
-/** Stops function-owner searches at syntax nodes that start a separate executable scope. */
+/** Nodes that terminate a search for an enclosing function owner. */
 const FUNCTION_OWNER_BARRIERS = new Set([
   'ClassDeclaration',
   'ClassExpression',
@@ -19,11 +19,14 @@ const FUNCTION_OWNER_BARRIERS = new Set([
   'StaticBlock',
 ]);
 
-/** Reads source text through either ESLint context API that supported project versions expose. */
+/** Supports ESLint context APIs from both supported parser generations. */
 const getSourceCode = (context) =>
   context.sourceCode ?? context.getSourceCode();
 
-/** Finds the enclosing function without crossing a class or property ownership boundary. */
+/**
+ * Finds the callable that owns `node`. Class fields and static blocks stop
+ * the search because their surrounding function is not its execution owner.
+ */
 const findNearestFunctionOwner = (node) => {
   let current = node.parent;
   while (current) {
@@ -39,10 +42,10 @@ const findNearestFunctionOwner = (node) => {
 };
 
 /**
- * True when `node` is the argument of `Effect.die(...)` or `Effect.dieSync(...)`.
+ * True when `node` is the argument of `Effect.die(...)`.
  *
- * v4 removed `Effect.dieMessage`, which used to construct the Error for you, so
- * building one at the call site is now the idiomatic spelling rather than a smell.
+ * v4 removed `Effect.dieMessage` and `Effect.dieSync`, so `Effect.die(new Error(...))`
+ * is now the only spelling of a defect with a message, not a smell.
  */
 const isDefectArgument = (node) => {
   const call = node.parent;
@@ -55,7 +58,7 @@ const isDefectArgument = (node) => {
     callee.object.type === 'Identifier' &&
     callee.object.name === 'Effect' &&
     callee.property.type === 'Identifier' &&
-    (callee.property.name === 'die' || callee.property.name === 'dieSync')
+    callee.property.name === 'die'
   );
 };
 
@@ -85,7 +88,7 @@ const isUntypedJsonStringSchema = (node) => {
   );
 };
 
-/** Resolves a name through lexical scopes so rules can distinguish globals from local bindings. */
+/** Resolves a name through lexical ESLint scopes from the given AST node. */
 const findVariable = (sourceCode, node, name) => {
   let scope = sourceCode.getScope(node);
   while (scope) {
@@ -99,13 +102,16 @@ const findVariable = (sourceCode, node, name) => {
   return null;
 };
 
-/** Confirms that a reference uses the host global rather than a caller-defined variable. */
+/**
+ * Tests whether a global name remains safe to recognise. A locally declared
+ * name can have different semantics and must not receive an automatic fix.
+ */
 const isUnshadowedGlobal = (sourceCode, node, name) => {
   const variable = findVariable(sourceCode, node, name);
   return variable === null || variable.defs.length === 0;
 };
 
-/** Returns an imported member name across identifier and string-literal import syntax. */
+/** Extracts an imported member name without treating default imports as named. */
 const importedName = (specifier) => {
   if (specifier.type !== 'ImportSpecifier') {
     return null;
@@ -115,7 +121,10 @@ const importedName = (specifier) => {
     : specifier.imported.value;
 };
 
-/** Determines whether an Effect import is available, missing, or unsafe to introduce automatically. */
+/**
+ * Determines whether an Effect symbol is absent, canonical, or unsafe to add.
+ * An alias or a local collision blocks a fix to avoid changing its meaning.
+ */
 const effectImportState = (sourceCode, node, name) => {
   const effectImports = sourceCode.ast.body.filter(
     (statement) =>
@@ -141,7 +150,9 @@ const effectImportState = (sourceCode, node, name) => {
         (definition) =>
           definition.type === 'ImportBinding' &&
           definition.parent?.source?.value === 'effect' &&
+          definition.parent.importKind !== 'type' &&
           definition.node?.type === 'ImportSpecifier' &&
+          definition.node.importKind !== 'type' &&
           importedName(definition.node) === name &&
           definition.name?.name === name
       );
@@ -151,7 +162,10 @@ const effectImportState = (sourceCode, node, name) => {
   return 'missing';
 };
 
-/** Finds a safe insertion point for a named Effect import without moving user comments. */
+/**
+ * Selects a safe insertion point for a missing named Effect import. It avoids
+ * comments and directives because moving either can change source meaning.
+ */
 const importInsertion = (sourceCode, name) => {
   if (sourceCode.ast.sourceType !== 'module') {
     return null;
@@ -186,7 +200,10 @@ const importInsertion = (sourceCode, name) => {
   return { anchor, placement: 'before', text: `${text}\n` };
 };
 
-/** Builds a suggestion that adds an Effect import only when no local binding conflicts with it. */
+/**
+ * Combines a local rule fix with a required canonical Effect import. It returns
+ * no fix when an import collision or unsafe insertion location exists.
+ */
 const withNamedEffectImport = (context, node, name, makeLocalFixes) => {
   const sourceCode = getSourceCode(context);
   const state = effectImportState(sourceCode, node, name);
@@ -217,11 +234,14 @@ const withNamedEffectImport = (context, node, name, makeLocalFixes) => {
   };
 };
 
-/** Checks that a node can refer to the canonical named Effect import without an alias. */
+/** Tests whether the source imports the requested Effect symbol without an alias. */
 const hasCanonicalEffectImport = (context, node, name) =>
   effectImportState(getSourceCode(context), node, name) === 'available';
 
-/** Recognises the generator callback that belongs directly to `Effect.gen`. */
+/**
+ * Recognises the generator callback passed directly to `Effect.gen`. Rules use
+ * this to offer fixes only where `yield*` is valid in the current function.
+ */
 const isDirectEffectGenCallback = (context, functionNode) => {
   const call = functionNode?.parent;
   return Boolean(
@@ -240,11 +260,14 @@ const isDirectEffectGenCallback = (context, functionNode) => {
   );
 };
 
-/** Detects work inside a direct `Effect.gen` callback for context-sensitive rule exceptions. */
+/** Tests whether an AST node belongs to a directly invoked `Effect.gen` body. */
 const isInsideDirectEffectGen = (context, node) =>
   isDirectEffectGenCallback(context, findNearestFunctionOwner(node));
 
-/** Identifies expressions that return an Effect value directly instead of deferring its execution. */
+/**
+ * Identifies value positions where replacing one expression preserves syntax.
+ * Bindings, keys, and type positions are deliberately excluded from fixes.
+ */
 const isDirectValuePosition = (node) => {
   const parent = node.parent;
   if (!parent) {
@@ -263,7 +286,7 @@ const isDirectValuePosition = (node) => {
     case 'ConditionalExpression':
       return parent.consequent === node || parent.alternate === node;
     case 'Property':
-      return parent.value === node && parent.kind === 'init';
+      return parent.value === node && parent.kind === 'init' && !parent.shorthand;
     case 'ReturnStatement':
     case 'YieldExpression':
       return parent.argument === node;
@@ -274,7 +297,7 @@ const isDirectValuePosition = (node) => {
   }
 };
 
-/** Extracts static member names from dot notation and string-literal bracket notation. */
+/** Returns a member name only when the property is statically knowable. */
 const staticPropertyName = (member) => {
   if (!member.computed && member.property.type === 'Identifier') {
     return member.property.name;
@@ -290,7 +313,7 @@ const staticPropertyName = (member) => {
 };
 
 
-/** Preserves user intent by detecting comments inside a candidate automatic-fix range. */
+/** Avoids multi-token fixes that would remove a source comment in their range. */
 const rangeContainsComment = (sourceCode, start, end) =>
   sourceCode
     .getAllComments()
@@ -298,7 +321,10 @@ const rangeContainsComment = (sourceCode, start, end) =>
 
 
 // Pattern #1: Asynchronous Computations (async/await -> Effect.gen)
-/** Reports native async and await syntax so Effect programs keep their error and dependency types. */
+/**
+ * Keeps asynchronous control flow inside Effect. The rule reports native async
+ * functions and `await`, which otherwise hide interruption and error types.
+ */
 export const noAsyncAwaitUseEffect = {
   meta: {
     type: 'problem',
@@ -310,9 +336,9 @@ export const noAsyncAwaitUseEffect = {
     },
     messages: {
       noAsyncFunction:
-        'Avoid async functions - use Effect.gen instead. Effect provides type-safe async operations with tracked error types. See: https://effect.website/docs/getting-started/the-effect-type/',
+        'Avoid async functions - use Effect.gen instead. Effect provides type-safe async operations with tracked error types. See: https://effect.website/docs/v4/getting-started/the-effect-type',
       noAwaitExpression:
-        'Avoid await expressions - use yield* within Effect.gen instead. See: https://effect.website/docs/getting-started/the-effect-type/',
+        'Avoid await expressions - use yield* within Effect.gen instead. See: https://effect.website/docs/v4/getting-started/the-effect-type',
     },
     schema: [],
   },
@@ -353,7 +379,10 @@ export const noAsyncAwaitUseEffect = {
 };
 
 // Pattern #1: Promise constructor
-/** Reports Promise construction and static Promise helpers in code that should compose Effects. */
+/**
+ * Rejects native Promise construction and aggregation. Effect alternatives
+ * keep failures and cancellation visible in the program type.
+ */
 export const noPromiseConstructor = {
   meta: {
     type: 'problem',
@@ -365,9 +394,9 @@ export const noPromiseConstructor = {
     },
     messages: {
       noPromiseConstructor:
-        'Avoid new Promise() - use Effect.gen, Effect.tryPromise, or Effect.promise instead. Effect provides stronger type safety with tracked error types. See: https://effect.website/docs/getting-started/the-effect-type/',
+        'Avoid new Promise() - use Effect.gen, Effect.callback for a callback API, or Effect.tryPromise for a Promise API instead. Effect provides stronger type safety with tracked error types. See: https://effect.website/docs/v4/getting-started/the-effect-type',
       noPromiseMethod:
-        'Avoid Promise.{{method}}() - use Effect.all, Effect.race, or Effect combinators instead. See: https://effect.website/docs/getting-started/the-effect-type/',
+        'Avoid Promise.{{method}}() - use Effect.all, Effect.race, or Effect combinators instead. See: https://effect.website/docs/v4/getting-started/the-effect-type',
     },
     schema: [],
   },
@@ -405,7 +434,10 @@ export const noPromiseConstructor = {
 };
 
 // Pattern #1/#4: Promise.resolve/reject
-/** Replaces simple Promise resolution with typed Effect success or failure values where safe. */
+/**
+ * Replaces Promise completion helpers with typed Effect success or failure.
+ * The suggestions require caller review because they change the result type.
+ */
 export const noPromiseResolveReject = {
   meta: {
     type: 'problem',
@@ -417,9 +449,9 @@ export const noPromiseResolveReject = {
     },
     messages: {
       noPromiseResolve:
-        'Avoid Promise.resolve() - use Effect.succeed() for creating successful effects. See: https://effect.website/docs/getting-started/creating-effects/',
+        'Avoid Promise.resolve() - use Effect.succeed() for creating successful effects. See: https://effect.website/docs/v4/getting-started/creating-effects',
       noPromiseReject:
-        'Avoid Promise.reject() - use Effect.fail() for creating failed effects with typed errors. See: https://effect.website/docs/error-management/expected-errors/',
+        'Avoid Promise.reject() - use Effect.fail() for creating failed effects with typed errors. See: https://effect.website/docs/v4/error-management/expected-errors',
       replaceWithEffectSucceed:
         'Replace this call with Effect.succeed(). Review the resulting Effect type.',
       replaceWithEffectFail:
@@ -479,7 +511,10 @@ export const noPromiseResolveReject = {
 };
 
 // Pattern #15: Concurrency - .then()/.catch() chains
-/** Reports likely Promise chains so callers use Effect composition and structured cleanup instead. */
+/**
+ * Rejects promise chaining so a program does not silently leave the Effect
+ * runtime. The heuristic reports only calls that look like promise operations.
+ */
 export const noPromiseThenCatch = {
   meta: {
     type: 'problem',
@@ -490,11 +525,11 @@ export const noPromiseThenCatch = {
     },
     messages: {
       noThen:
-        'Avoid .then() chains on Promises - use Effect.map, Effect.flatMap, or Effect.pipe for composable async operations. See: https://effect.website/docs/getting-started/building-pipelines/',
+        'Avoid .then() chains on Promises - use Effect.map, Effect.flatMap, or Effect.pipe for composable async operations. See: https://effect.website/docs/v4/getting-started/building-pipelines',
       noCatch:
-        'Avoid .catch() on Promises - use Effect.catch or Effect.catchTag for type-safe error handling. See: https://effect.website/docs/error-management/expected-errors/',
+        'Avoid .catch() on Promises - use Effect.catch or Effect.catchTag for type-safe error handling. See: https://effect.website/docs/v4/error-management/expected-errors',
       noFinally:
-        'Avoid .finally() on Promises - use Effect.ensuring or Effect.acquireRelease for cleanup. See: https://effect.website/docs/resource-management/scope/',
+        'Avoid .finally() on Promises - use Effect.ensuring or Effect.acquireRelease for cleanup. See: https://effect.website/docs/v4/resource-management/scope',
     },
     schema: [],
   },
@@ -558,7 +593,10 @@ export const noPromiseThenCatch = {
 };
 
 // Pattern #2: Optional Values (null -> Option)
-/** Reports `null` values so absence stays explicit in the Effect data model. */
+/**
+ * Discourages `null` as an absence marker. A suggested Option replacement is
+ * available only where the expression and import can remain syntactically safe.
+ */
 export const noNullUseOption = {
   meta: {
     type: 'suggestion',
@@ -571,7 +609,7 @@ export const noNullUseOption = {
     },
     messages: {
       noNull:
-        'Consider using Option instead of null for optional values. Option provides type-safe handling of absence. See: https://effect.website/docs/data-types/option/',
+        'Consider using Option instead of null for optional values. Option provides type-safe handling of absence. See: https://effect.website/docs/v4/data-types/option',
       replaceWithOptionNone:
         'Replace null with Option.none(). Review the resulting Option type.',
     },
@@ -603,7 +641,10 @@ export const noNullUseOption = {
 };
 
 // Pattern #2: Optional Values (undefined -> Option)
-/** Reports explicit `undefined` values where an `Option` communicates absence to Effect consumers. */
+/**
+ * Discourages unshadowed `undefined` values in favour of explicit Option data.
+ * The rule excludes comparisons, returns, types, and unsafe edit locations.
+ */
 export const noUndefinedUseOption = {
   meta: {
     type: 'suggestion',
@@ -616,7 +657,7 @@ export const noUndefinedUseOption = {
     },
     messages: {
       noUndefined:
-        'Consider using Option instead of undefined for optional values. Option provides type-safe handling of absence. See: https://effect.website/docs/data-types/option/',
+        'Consider using Option instead of undefined for optional values. Option provides type-safe handling of absence. See: https://effect.website/docs/v4/data-types/option',
       replaceWithOptionNone:
         'Replace undefined with Option.none(). Review the resulting Option type.',
     },
@@ -658,7 +699,10 @@ export const noUndefinedUseOption = {
 };
 
 // Pattern #4: Typed Error Handling (throw -> Effect.fail)
-/** Reports throws so recoverable failures remain in the Effect error channel. */
+/**
+ * Prevents untyped exception control flow. A direct Effect generator can opt
+ * into a reviewed suggestion for `Effect.fail` or `Effect.die`.
+ */
 export const noThrowUseEffect = {
   meta: {
     type: 'problem',
@@ -670,7 +714,7 @@ export const noThrowUseEffect = {
     },
     messages: {
       noThrow:
-        'Avoid throw statements - use Effect.fail for expected errors or Effect.die for defects. Typed errors in Effect are tracked in the type system. See: https://effect.website/docs/error-management/two-error-types/',
+        'Avoid throw statements - use Effect.fail for expected errors or Effect.die for defects. Typed errors in Effect are tracked in the type system. See: https://effect.website/docs/v4/error-management/two-error-types',
       replaceWithEffectFail:
         'Replace this throw with Effect.fail(). Use this for an expected error.',
       replaceWithEffectDie:
@@ -718,7 +762,10 @@ export const noThrowUseEffect = {
 };
 
 // Pattern #4: try/catch -> Effect error handling
-/** Reports native try/catch blocks that bypass Effect's typed failure handling. */
+/**
+ * Requires Effect error operators rather than JavaScript try/catch blocks.
+ * This keeps expected failure cases visible in the error channel.
+ */
 export const noTryCatchUseEffect = {
   meta: {
     type: 'problem',
@@ -729,7 +776,7 @@ export const noTryCatchUseEffect = {
     },
     messages: {
       noTryCatch:
-        'Avoid try/catch - use Effect.catch, Effect.catchTag, or Effect.orElse instead. Effect error handling is type-safe and composable. See: https://effect.website/docs/error-management/expected-errors/',
+        'Avoid try/catch - use Effect.catch, Effect.catchTag, or Effect.catchTags instead. Effect error handling is type-safe and composable. See: https://effect.website/docs/v4/error-management/expected-errors',
     },
     schema: [],
   },
@@ -746,18 +793,21 @@ export const noTryCatchUseEffect = {
 };
 
 // Pattern #4/#5: Error constructor -> Data.TaggedError
-/** Reports generic Errors in recoverable paths so callers can handle tagged failures precisely. */
+/**
+ * Requires tagged data for expected errors. A new Error passed to Effect.die
+ * remains legal because it is the required spelling for an unrecoverable defect.
+ */
 export const noErrorConstructorUseData = {
   meta: {
     type: 'problem',
     docs: {
-      description: 'Disallow new Error() - use Data.TaggedError for typed errors',
+      description: 'Disallow new Error() - use Schema.TaggedError or Data.TaggedError for typed errors',
       category: 'Best Practices',
       recommended: true,
     },
     messages: {
       noErrorConstructor:
-        'Avoid new Error() - use Data.TaggedError for typed, trackable errors in Effect. See: https://effect.website/docs/error-management/expected-errors/',
+        'Avoid new Error() - use Schema.TaggedError (the upstream default) or Data.TaggedError for typed, trackable errors in Effect. See: https://effect.website/docs/v4/error-management/expected-errors',
     },
     schema: [],
   },
@@ -784,7 +834,10 @@ export const noErrorConstructorUseData = {
 };
 
 // Pattern #8: Date and Time (new Date -> DateTime)
-/** Reports mutable wall-clock Date construction in Effect code. */
+/**
+ * Requires Effect DateTime for new current-time values. The zero-argument
+ * suggestion is limited to a safe Effect generator value position.
+ */
 export const noNewDateUseDateTime = {
   meta: {
     type: 'problem',
@@ -796,7 +849,7 @@ export const noNewDateUseDateTime = {
     },
     messages: {
       noNewDate:
-        'Avoid new Date() - use DateTime from Effect for immutable, type-safe date/time handling. See: https://effect.website/docs/data-types/datetime/',
+        'Avoid new Date() - use DateTime from Effect for immutable, type-safe date/time handling. See: https://effect.website/docs/v4/data-types/datetime',
       replaceWithDateTimeNow:
         'Replace new Date() with DateTime.now. Review the resulting DateTime type.',
     },
@@ -834,7 +887,10 @@ export const noNewDateUseDateTime = {
 };
 
 // Pattern #8: Date static methods -> DateTime
-/** Reports Date static calls so time handling stays on the Effect DateTime APIs. */
+/**
+ * Rejects mutable native Date static helpers. A no-argument Date.now call in a
+ * direct Effect generator can receive a reviewed DateTime suggestion.
+ */
 export const noDateStaticUseDateTime = {
   meta: {
     type: 'problem',
@@ -846,11 +902,11 @@ export const noDateStaticUseDateTime = {
     },
     messages: {
       noDateNow:
-        'Avoid Date.now() - use DateTime.now from Effect for type-safe, immutable timestamps. See: https://effect.website/docs/data-types/datetime/',
+        'Avoid Date.now() - use DateTime.now from Effect for type-safe, immutable timestamps. See: https://effect.website/docs/v4/data-types/datetime',
       noDateParse:
-        'Avoid Date.parse() - use DateTime.parse from Effect for type-safe date parsing with proper error handling. See: https://effect.website/docs/data-types/datetime/',
+        'Avoid Date.parse() - use DateTime.make from Effect for type-safe date parsing with proper error handling. See: https://effect.website/docs/v4/data-types/datetime',
       noDateUTC:
-        'Avoid Date.UTC() - use DateTime.make or DateTime.utc from Effect. See: https://effect.website/docs/data-types/datetime/',
+        'Avoid Date.UTC() - use DateTime.make or DateTime.makeUnsafe from Effect. See: https://effect.website/docs/v4/data-types/datetime',
       replaceWithDateTimeNow:
         'Replace Date.now() with DateTime.now. Review the resulting DateTime type.',
     },
@@ -900,7 +956,10 @@ export const noDateStaticUseDateTime = {
 };
 
 // Pattern #10: Immutable Collections (Array mutations -> Chunk)
-/** Reports mutable array operations that weaken persistent Effect collection semantics. */
+/**
+ * Flags likely mutable collection updates. The identifier heuristic avoids
+ * claiming that every method with a matching name operates on an array.
+ */
 export const noArrayMutationUseChunk = {
   meta: {
     type: 'suggestion',
@@ -911,7 +970,7 @@ export const noArrayMutationUseChunk = {
     },
     messages: {
       noArrayMutation:
-        'Consider using Chunk from Effect for immutable collection operations. Chunk.append, Chunk.prepend provide immutable alternatives. See: https://effect.website/docs/data-types/chunk/',
+        'Consider using Chunk from Effect for immutable collection operations. Chunk.append, Chunk.prepend provide immutable alternatives. See: https://effect.website/docs/v4/data-types/chunk',
     },
     schema: [],
   },
@@ -944,7 +1003,10 @@ export const noArrayMutationUseChunk = {
 };
 
 // Pattern #11: Sets (Set -> HashSet)
-/** Reports native Sets where Effect HashSet operations provide immutable value semantics. */
+/**
+ * Encourages value-based immutable Effect HashSet usage. Suggestions require a
+ * native unshadowed Set with a simple non-generic constructor argument list.
+ */
 export const noSetUseHashSet = {
   meta: {
     type: 'suggestion',
@@ -956,7 +1018,7 @@ export const noSetUseHashSet = {
     },
     messages: {
       noSet:
-        'Consider using HashSet from Effect instead of Set for value-based equality. HashSet compares elements by structure, not reference. See: https://effect.website/docs/data-types/hash-set/',
+        'Consider using HashSet from Effect instead of Set for value-based equality. HashSet compares elements by structure, not reference. See: https://effect.website/docs/v4/data-types/hash-set',
       replaceWithHashSet:
         'Replace this Set with a HashSet constructor. Review collection equality and mutability.',
     },
@@ -996,7 +1058,10 @@ export const noSetUseHashSet = {
 };
 
 // Pattern #11: Maps (Map -> HashMap)
-/** Reports native Maps where Effect HashMap operations provide immutable value semantics. */
+/**
+ * Encourages value-based immutable Effect HashMap usage. Suggestions preserve
+ * safety by excluding shadows, spreads, and generic native Map expressions.
+ */
 export const noMapUseHashMap = {
   meta: {
     type: 'suggestion',
@@ -1008,7 +1073,7 @@ export const noMapUseHashMap = {
     },
     messages: {
       noMap:
-        'Consider using HashMap from Effect instead of Map for value-based key equality. HashMap compares keys by structure, not reference. See: https://effect.website/docs/data-types/hash-map/',
+        'Consider using HashMap from Effect instead of Map for value-based key equality. HashMap compares keys by structure, not reference. See: https://effect.website/docs/v4/api/effect/HashMap',
       replaceWithHashMap:
         'Replace this Map with a HashMap constructor. Review collection equality and mutability.',
     },
@@ -1048,7 +1113,10 @@ export const noMapUseHashMap = {
 };
 
 // Pattern #12: Schema-driven parsing (JSON.parse -> Schema)
-/** Reports unvalidated JSON parsing so untrusted data enters through a Schema boundary. */
+/**
+ * Requires schema-based JSON parsing so parsed data receives runtime shape
+ * validation instead of an unchecked unknown result.
+ */
 export const noJsonParseUseSchema = {
   meta: {
     type: 'problem',
@@ -1059,7 +1127,7 @@ export const noJsonParseUseSchema = {
     },
     messages: {
       noJsonParse:
-        'Avoid JSON.parse() - use Schema.decodeUnknownEffect or Schema.fromJsonString from Effect for type-safe JSON parsing with validation. See: https://effect.website/docs/schema/basic-usage/',
+        'Avoid JSON.parse() - use Schema.decodeUnknownEffect or Schema.fromJsonString from Effect for type-safe JSON parsing with validation. See: https://effect.website/docs/v4/schema/basic-usage',
     },
     schema: [],
   },
@@ -1080,7 +1148,10 @@ export const noJsonParseUseSchema = {
 };
 
 // Pattern #12: JSON.stringify -> Schema.encode
-/** Reports ad-hoc JSON serialization where the schema should define the data contract. */
+/**
+ * Suggests schema-guided serialization. The rule is advisory because callers
+ * must select the schema that represents their outbound data contract.
+ */
 export const noJsonStringifyUseSchema = {
   meta: {
     type: 'suggestion',
@@ -1091,7 +1162,7 @@ export const noJsonStringifyUseSchema = {
     },
     messages: {
       noJsonStringify:
-        'Consider using Schema.encode from Effect for type-safe JSON serialization with validation. See: https://effect.website/docs/schema/basic-usage/',
+        'Consider using Schema.encode from Effect for type-safe JSON serialization with validation. See: https://effect.website/docs/v4/schema/basic-usage',
     },
     schema: [],
   },
@@ -1112,7 +1183,10 @@ export const noJsonStringifyUseSchema = {
 };
 
 // Pattern #12: Data Module (_tag -> Data.TaggedError)
-/** Reports hand-written error tags that lack Data.TaggedError's consistent error semantics. */
+/**
+ * Prevents hand-written discriminator fields. Effect data constructors retain
+ * the tag contract with a typed representation and standard error semantics.
+ */
 export const noManualTag = {
   meta: {
     type: 'problem',
@@ -1124,7 +1198,7 @@ export const noManualTag = {
     },
     messages: {
       noManualTag:
-        'Avoid manually defining _tag. Use idiomatic Effect patterns: Data.TaggedError for errors, Data.TaggedClass for data types, or Schema.TaggedStruct for schemas. See: https://effect.website/docs/error-management/expected-errors/ and https://effect.website/docs/schema/basic-usage/#discriminated-unions',
+        'Avoid manually defining _tag. Use idiomatic Effect patterns: Schema.TaggedError or Data.TaggedError for errors, Data.TaggedClass for data types, or Schema.TaggedStruct for schemas. See: https://effect.website/docs/v4/error-management/expected-errors and https://effect.website/docs/v4/schema/basic-usage#discriminated-unions',
     },
     schema: [],
   },
@@ -1158,7 +1232,10 @@ export const noManualTag = {
 };
 
 // Pattern #15: Testability (Math.random -> Random service)
-/** Reports non-deterministic host randomness so Effect programs can use an injectable Random service. */
+/**
+ * Requires the Effect random service for nondeterminism. Tests and production
+ * programs can then supply a controlled source instead of a global random call.
+ */
 export const noMathRandomUseRandom = {
   meta: {
     type: 'problem',
@@ -1170,7 +1247,7 @@ export const noMathRandomUseRandom = {
     },
     messages: {
       noMathRandom:
-        'Avoid Math.random() - use the Random service from Effect for testable random number generation. See: https://effect.website/docs/guides/observability/testing/#testrandom',
+        'Avoid Math.random() - use the Random service from Effect for testable random number generation. See: https://effect.website/docs/v4/api/effect/Random',
       replaceWithRandomNext:
         'Replace Math.random() with Random.next inside Effect.gen.',
     },
@@ -1215,7 +1292,10 @@ export const noMathRandomUseRandom = {
 };
 
 // Pattern #17: Logging (console -> Effect.log)
-/** Reports console logging so logs travel through the Effect runtime and its configured sinks. */
+/**
+ * Routes diagnostics through Effect logging. This preserves structured context
+ * and configured log handling instead of writing directly to the console.
+ */
 export const noConsoleUseEffect = {
   meta: {
     type: 'problem',
@@ -1295,7 +1375,10 @@ export const noConsoleUseEffect = {
 };
 
 // Pattern #18: Configuration (process.env -> Config)
-/** Reports direct environment reads so configuration stays validated and layer-provided. */
+/**
+ * Requires typed Effect Config access for environment values. Direct reads omit
+ * parsing, validation, defaults, and configuration dependency visibility.
+ */
 export const noProcessEnvUseConfig = {
   meta: {
     type: 'problem',
@@ -1307,9 +1390,9 @@ export const noProcessEnvUseConfig = {
     },
     messages: {
       noProcessEnv:
-        'Avoid process.env - use Config from Effect for strongly-typed configuration management. See: https://effect.website/docs/configuration/',
+        'Avoid process.env - use Config from Effect for strongly-typed configuration management. See: https://effect.website/docs/v4/configuration',
       replaceWithConfigString:
-        'Replace this environment read with Config.string(). Review required and optional configuration behavior.',
+        'Replace this environment read with Config.String(). Review required and optional configuration behavior.',
     },
     schema: [],
   },
@@ -1322,8 +1405,7 @@ export const noProcessEnvUseConfig = {
           node.object.type === 'MemberExpression' &&
           node.object.object.type === 'Identifier' &&
           node.object.object.name === 'process' &&
-          node.object.property.type === 'Identifier' &&
-          node.object.property.name === 'env'
+          staticPropertyName(node.object) === 'env'
         ) {
           const key = staticPropertyName(node);
           const canReplace =
@@ -1335,7 +1417,7 @@ export const noProcessEnvUseConfig = {
             ? withNamedEffectImport(context, node, 'Config', (fixer) =>
                 fixer.replaceText(
                   node,
-                  `(yield* Config.string(${JSON.stringify(key)}))`
+                  `(yield* Config.String(${JSON.stringify(key)}))`
                 ))
             : null;
           const report = {
@@ -1356,7 +1438,10 @@ export const noProcessEnvUseConfig = {
 };
 
 // Pattern #20: Schema Libraries (Zod -> Effect Schema)
-/** Reports Zod imports so runtime validation uses the repository's Effect Schema standard. */
+/**
+ * Prevents a second runtime-schema ecosystem from entering Effect code. Effect
+ * Schema keeps decoding and typed program errors in the same abstraction.
+ */
 export const noZodUseSchema = {
   meta: {
     type: 'problem',
@@ -1367,7 +1452,7 @@ export const noZodUseSchema = {
     },
     messages: {
       noZod:
-        'Zod is not allowed in this codebase. Use Effect Schema (@effect/schema or effect/Schema) for validation. Effect Schema integrates seamlessly with Effect runtime. See: https://effect.website/docs/schema/basic-usage/',
+        'Zod is not allowed in this codebase. Use Effect Schema (effect/Schema) for validation. Effect Schema integrates seamlessly with Effect runtime. See: https://effect.website/docs/v4/schema/basic-usage',
     },
     schema: [],
   },
@@ -1400,7 +1485,10 @@ export const noZodUseSchema = {
 };
 
 // Pattern #20: Schema Libraries (Yup -> Effect Schema)
-/** Reports Yup imports so runtime validation uses the repository's Effect Schema standard. */
+/**
+ * Prevents Yup from creating a parallel validation convention. New schemas use
+ * Effect Schema so validation composes with the local Effect program model.
+ */
 export const noYupUseSchema = {
   meta: {
     type: 'problem',
@@ -1411,7 +1499,7 @@ export const noYupUseSchema = {
     },
     messages: {
       noYup:
-        'Yup is not allowed in this codebase. Use Effect Schema (@effect/schema or effect/Schema) for validation. Effect Schema provides superior type inference. See: https://effect.website/docs/schema/basic-usage/',
+        'Yup is not allowed in this codebase. Use Effect Schema (effect/Schema) for validation. Effect Schema provides superior type inference. See: https://effect.website/docs/v4/schema/basic-usage',
     },
     schema: [],
   },
@@ -1448,7 +1536,10 @@ export const noYupUseSchema = {
 // =============================================================================
 
 // Pattern #23: File System (fs -> Effect FileSystem)
-/** Reports Node file-system imports so resource operations use Effect FileSystem services. */
+/**
+ * Requires the Effect file-system service. It keeps I/O dependencies explicit
+ * and allows tests to replace the service rather than patching Node globals.
+ */
 export const noFsUseEffectFs = {
   meta: {
     type: 'problem',
@@ -1459,7 +1550,7 @@ export const noFsUseEffectFs = {
     },
     messages: {
       noFs:
-        'Avoid Node.js fs module - use FileSystem from effect/FileSystem for type-safe, testable file operations. In v4 the platform packages were consolidated into core. See: https://effect.website/docs/platform/file-system/',
+        'Avoid Node.js fs module - use FileSystem from effect/FileSystem for type-safe, testable file operations. In v4 the platform packages were consolidated into core. See: https://effect.website/docs/v4/platform/file-system',
     },
     schema: [],
   },
@@ -1489,7 +1580,10 @@ export const noFsUseEffectFs = {
 };
 
 // Pattern #24: HTTP Client (axios -> Effect HttpClient)
-/** Reports Axios imports so HTTP concerns stay inside the Effect HttpClient abstraction. */
+/**
+ * Prevents Axios from bypassing the Effect HTTP client. New network calls must
+ * retain typed errors, tracing, cancellation, and testable client injection.
+ */
 export const noAxiosUseHttpClient = {
   meta: {
     type: 'problem',
@@ -1500,7 +1594,7 @@ export const noAxiosUseHttpClient = {
     },
     messages: {
       noAxios:
-        'Avoid axios - use HttpClient from effect/unstable/http/HttpClient for type-safe HTTP requests with proper error handling and interruption support. That module is unstable: it is exempt from the normal stability guarantee until it graduates to top-level effect/*. See: https://effect.website/docs/platform/http-client/',
+        'Avoid axios - use HttpClient from effect/http for type-safe HTTP requests with proper error handling and interruption support. That module is marked @stability unstable: a minor release may break it. See: https://effect.website/docs/v4/api/effect/http/HttpClient',
     },
     schema: [],
   },
@@ -1516,7 +1610,10 @@ export const noAxiosUseHttpClient = {
 };
 
 // Pattern #25: HTTP Client (node-fetch -> Effect HttpClient)
-/** Reports node-fetch imports so HTTP concerns stay inside the Effect HttpClient abstraction. */
+/**
+ * Prevents node-fetch from creating a non-Effect HTTP boundary. The project
+ * uses the Effect HTTP client for lifetime and error-control consistency.
+ */
 export const noNodeFetchUseHttpClient = {
   meta: {
     type: 'problem',
@@ -1527,7 +1624,7 @@ export const noNodeFetchUseHttpClient = {
     },
     messages: {
       noNodeFetch:
-        'Avoid node-fetch - use HttpClient from effect/unstable/http/HttpClient for type-safe HTTP requests. That module is unstable: it is exempt from the normal stability guarantee until it graduates to top-level effect/*. See: https://effect.website/docs/platform/http-client/',
+        'Avoid node-fetch - use HttpClient from effect/http for type-safe HTTP requests. That module is marked @stability unstable: a minor release may break it. See: https://effect.website/docs/v4/api/effect/http/HttpClient',
     },
     schema: [],
   },
@@ -1543,7 +1640,10 @@ export const noNodeFetchUseHttpClient = {
 };
 
 // Pattern #26: Date/Time Libraries (moment/dayjs -> DateTime)
-/** Reports Moment imports so time calculations use the Effect DateTime APIs. */
+/**
+ * Prevents third-party time libraries from fragmenting time representation.
+ * Effect DateTime is the project standard for immutable time operations.
+ */
 export const noMomentUseDatetime = {
   meta: {
     type: 'problem',
@@ -1554,13 +1654,13 @@ export const noMomentUseDatetime = {
     },
     messages: {
       noMoment:
-        'Avoid moment.js - use DateTime from Effect for immutable, type-safe date/time handling. See: https://effect.website/docs/data-types/datetime/',
+        'Avoid moment.js - use DateTime from Effect for immutable, type-safe date/time handling. See: https://effect.website/docs/v4/data-types/datetime',
       noDayjs:
-        'Avoid dayjs - use DateTime from Effect for immutable, type-safe date/time handling. See: https://effect.website/docs/data-types/datetime/',
+        'Avoid dayjs - use DateTime from Effect for immutable, type-safe date/time handling. See: https://effect.website/docs/v4/data-types/datetime',
       noDateFns:
-        'Avoid date-fns - use DateTime from Effect for immutable, type-safe date/time handling. See: https://effect.website/docs/data-types/datetime/',
+        'Avoid date-fns - use DateTime from Effect for immutable, type-safe date/time handling. See: https://effect.website/docs/v4/data-types/datetime',
       noLuxon:
-        'Avoid luxon - use DateTime from Effect for immutable, type-safe date/time handling. See: https://effect.website/docs/data-types/datetime/',
+        'Avoid luxon - use DateTime from Effect for immutable, type-safe date/time handling. See: https://effect.website/docs/v4/data-types/datetime',
     },
     schema: [],
   },
@@ -1583,7 +1683,10 @@ export const noMomentUseDatetime = {
 };
 
 // Pattern #27: Debounce/Throttle (lodash -> Schedule)
-/** Reports lodash debounce so timing policies use Effect Schedule and remain testable. */
+/**
+ * Requires Effect scheduling for debounce and throttle behaviour. Schedules
+ * keep timing work inside scopes and preserve interruption semantics.
+ */
 export const noLodashDebounceUseSchedule = {
   meta: {
     type: 'problem',
@@ -1594,24 +1697,56 @@ export const noLodashDebounceUseSchedule = {
     },
     messages: {
       noDebounce:
-        'Avoid _.debounce() - use Schedule from Effect for structured timing control. See: https://effect.website/docs/scheduling/introduction/',
+        'Avoid _.debounce() - use Schedule from Effect for structured timing control. See: https://effect.website/docs/v4/scheduling/using-schedules',
       noThrottle:
-        'Avoid _.throttle() - use Schedule from Effect for structured timing control. See: https://effect.website/docs/scheduling/introduction/',
+        'Avoid _.throttle() - use Schedule from Effect for structured timing control. See: https://effect.website/docs/v4/scheduling/using-schedules',
     },
     schema: [],
   },
   create(context) {
+    const sourceCode = getSourceCode(context);
+    const lodashRoots = new Set(['lodash', 'lodash-es', 'lodash/fp', 'lodash-es/fp']);
+    const methods = new Set(['debounce', 'throttle']);
+    const importedMethod = (identifier, memberMethod) => {
+      const variable = findVariable(sourceCode, identifier, identifier.name);
+      if (!variable || variable.defs.length !== 1) return null;
+      const definition = variable.defs[0];
+      if (definition.type !== 'ImportBinding') return null;
+      const source = definition.parent?.source?.value;
+      const specifier = definition.node;
+      if (definition.parent?.importKind === 'type' || specifier?.importKind === 'type') {
+        return null;
+      }
+      if (memberMethod) {
+        const namespace = specifier.type === 'ImportDefaultSpecifier' ||
+          specifier.type === 'ImportNamespaceSpecifier' ||
+          importedName(specifier) === 'default';
+        return namespace && lodashRoots.has(source) ? memberMethod : null;
+      }
+      if (lodashRoots.has(source) && methods.has(importedName(specifier))) {
+        return importedName(specifier);
+      }
+      const direct = typeof source === 'string'
+        ? /^(?:lodash|lodash-es)\/(debounce|throttle)(?:\.js)?$/.exec(source)
+        : null;
+      return direct && (specifier.type === 'ImportDefaultSpecifier' ||
+        importedName(specifier) === 'default') ? direct[1] : null;
+    };
+
     return {
       CallExpression(node) {
-        if (node.callee.type === 'MemberExpression') {
-          const prop = node.callee.property;
-          if (prop.type === 'Identifier') {
-            if (prop.name === 'debounce') {
-              context.report({ node, messageId: 'noDebounce' });
-            } else if (prop.name === 'throttle') {
-              context.report({ node, messageId: 'noThrottle' });
-            }
-          }
+        const callee = node.callee;
+        const method = callee.type === 'Identifier'
+          ? importedMethod(callee)
+          : callee.type === 'MemberExpression' && callee.object.type === 'Identifier' &&
+              methods.has(staticPropertyName(callee))
+            ? importedMethod(callee.object, staticPropertyName(callee))
+            : null;
+        if (method) {
+          context.report({
+            node,
+            messageId: method === 'debounce' ? 'noDebounce' : 'noThrottle',
+          });
         }
       },
     };
@@ -1619,7 +1754,10 @@ export const noLodashDebounceUseSchedule = {
 };
 
 // Pattern #28: Event Emitter (EventEmitter -> PubSub)
-/** Reports EventEmitter imports so event lifecycles use Effect PubSub and Scope management. */
+/**
+ * Replaces unmanaged Node event emitters with Effect PubSub. This makes
+ * subscription lifetime and back-pressure part of the program contract.
+ */
 export const noEventEmitterUsePubSub = {
   meta: {
     type: 'problem',
@@ -1630,7 +1768,7 @@ export const noEventEmitterUsePubSub = {
     },
     messages: {
       noEventEmitter:
-        'Avoid EventEmitter - use PubSub from Effect for type-safe, backpressure-aware pub/sub. See: https://effect.website/docs/concurrency/pubsub/',
+        'Avoid EventEmitter - use PubSub from Effect for type-safe, backpressure-aware pub/sub. See: https://effect.website/docs/v4/concurrency/pubsub',
     },
     schema: [],
   },
@@ -1651,7 +1789,10 @@ export const noEventEmitterUsePubSub = {
 };
 
 // Pattern #29: RxJS (rxjs -> Stream)
-/** Reports RxJS imports so stream composition uses the Effect Stream model. */
+/**
+ * Avoids an independent observable model in Effect code. Effect Stream keeps
+ * cancellation, errors, and resource scope in the same runtime.
+ */
 export const noRxjsUseStream = {
   meta: {
     type: 'problem',
@@ -1662,7 +1803,7 @@ export const noRxjsUseStream = {
     },
     messages: {
       noRxjs:
-        'Avoid RxJS - use Stream from Effect for type-safe reactive streams with proper resource management. See: https://effect.website/docs/stream/introduction/',
+        'Avoid RxJS - use Stream from Effect for type-safe reactive streams with proper resource management. See: https://effect.website/docs/v4/stream/introduction',
     },
     schema: [],
   },
@@ -1677,19 +1818,22 @@ export const noRxjsUseStream = {
   },
 };
 
-// Pattern #30: Crypto Random (crypto.randomBytes -> Random service)
-/** Reports direct crypto randomness where an Effect Random dependency is expected. */
+// Pattern #30: Crypto Random (native crypto -> SecureRandom service)
+/**
+ * Prevents direct cryptographic random byte calls where an Effect random
+ * service is required for dependency control and test substitution.
+ */
 export const noCryptoRandomUseRandom = {
   meta: {
     type: 'problem',
     docs: {
-      description: 'Disallow crypto.randomBytes - use Effect Random service for testability',
+      description: 'Use the Effect SecureRandom service for cryptographic random generation',
       category: 'Best Practices',
       recommended: true,
     },
     messages: {
       noCryptoRandom:
-        'Avoid crypto.randomBytes/randomUUID - use Random service from Effect for testable random generation. See: https://effect.website/docs/trait/random/',
+        'Use SecureRandom from effect/crypto for cryptographic bytes or UUIDs on Effect 4.1+. Provide a secure implementation such as NodeCrypto.layer. The default Random service is not cryptographically secure. Review the unstable crypto API before migrating.',
     },
     schema: [],
   },
@@ -1712,7 +1856,10 @@ export const noCryptoRandomUseRandom = {
 };
 
 // Pattern #31: Ajv (ajv -> Schema)
-/** Reports Ajv imports so runtime validation uses the repository's Effect Schema standard. */
+/**
+ * Prevents Ajv from becoming a second schema runtime. Use Effect Schema for
+ * validation that composes with the project error channel.
+ */
 export const noAjvUseSchema = {
   meta: {
     type: 'problem',
@@ -1723,7 +1870,7 @@ export const noAjvUseSchema = {
     },
     messages: {
       noAjv:
-        'Avoid Ajv - use Effect Schema for type-safe validation with automatic TypeScript inference. See: https://effect.website/docs/schema/basic-usage/',
+        'Avoid Ajv - use Effect Schema for type-safe validation with automatic TypeScript inference. See: https://effect.website/docs/v4/schema/basic-usage',
     },
     schema: [],
   },
@@ -1739,7 +1886,10 @@ export const noAjvUseSchema = {
 };
 
 // Pattern #32: Joi (joi -> Schema)
-/** Reports Joi imports so runtime validation uses the repository's Effect Schema standard. */
+/**
+ * Prevents Joi from creating a separate validation contract. Effect Schema is
+ * the only schema system intended for new application code.
+ */
 export const noJoiUseSchema = {
   meta: {
     type: 'problem',
@@ -1750,7 +1900,7 @@ export const noJoiUseSchema = {
     },
     messages: {
       noJoi:
-        'Avoid Joi - use Effect Schema for type-safe validation with automatic TypeScript inference. See: https://effect.website/docs/schema/basic-usage/',
+        'Avoid Joi - use Effect Schema for type-safe validation with automatic TypeScript inference. See: https://effect.website/docs/v4/schema/basic-usage',
     },
     schema: [],
   },
@@ -1766,7 +1916,10 @@ export const noJoiUseSchema = {
 };
 
 // Pattern #33: class-validator (class-validator -> Schema)
-/** Reports class-validator imports so runtime validation uses the repository's Effect Schema standard. */
+/**
+ * Prevents decorator-based class-validator rules in Effect code. Effect Schema
+ * keeps validation declarative and independent from mutable class instances.
+ */
 export const noClassValidatorUseSchema = {
   meta: {
     type: 'problem',
@@ -1777,7 +1930,7 @@ export const noClassValidatorUseSchema = {
     },
     messages: {
       noClassValidator:
-        'Avoid class-validator - use Effect Schema for type-safe validation. See: https://effect.website/docs/schema/basic-usage/',
+        'Avoid class-validator - use Effect Schema for type-safe validation. See: https://effect.website/docs/v4/schema/basic-usage',
     },
     schema: [],
   },
@@ -1793,7 +1946,10 @@ export const noClassValidatorUseSchema = {
 };
 
 // Pattern #34: io-ts (io-ts -> Schema)
-/** Reports io-ts imports so runtime validation uses the repository's Effect Schema standard. */
+/**
+ * Prevents io-ts from competing with the local Effect Schema convention. New
+ * runtime validation must use Effect Schema for consistent composition.
+ */
 export const noIoTsUseSchema = {
   meta: {
     type: 'problem',
@@ -1804,7 +1960,7 @@ export const noIoTsUseSchema = {
     },
     messages: {
       noIoTs:
-        'Avoid io-ts - use Effect Schema which provides better error messages and TypeScript integration. See: https://effect.website/docs/schema/basic-usage/',
+        'Avoid io-ts - use Effect Schema which provides better error messages and TypeScript integration. See: https://effect.website/docs/v4/schema/basic-usage',
     },
     schema: [],
   },
@@ -1820,7 +1976,10 @@ export const noIoTsUseSchema = {
 };
 
 // Pattern #35: superstruct (superstruct -> Schema)
-/** Reports Superstruct imports so runtime validation uses the repository's Effect Schema standard. */
+/**
+ * Prevents Superstruct from adding a second validation dependency. Effect
+ * Schema supplies the standard decoder and type model for this codebase.
+ */
 export const noSuperstructUseSchema = {
   meta: {
     type: 'problem',
@@ -1831,7 +1990,7 @@ export const noSuperstructUseSchema = {
     },
     messages: {
       noSuperstruct:
-        'Avoid superstruct - use Effect Schema for type-safe validation. See: https://effect.website/docs/schema/basic-usage/',
+        'Avoid superstruct - use Effect Schema for type-safe validation. See: https://effect.website/docs/v4/schema/basic-usage',
     },
     schema: [],
   },
@@ -1850,22 +2009,25 @@ export const noSuperstructUseSchema = {
 // TIER 2: Heuristic Pattern Detection Rules
 // =============================================================================
 
-// Pattern #36: Config.redacted for secrets
-/** Reports plain secret fields so logs and errors cannot accidentally expose sensitive values. */
+// Pattern #36: Config.Redacted for secrets
+/**
+ * Detects likely secrets that bypass Config.Redacted. Redacted configuration
+ * prevents accidental logging or display of operational credentials.
+ */
 export const preferRedactedForSecrets = {
   meta: {
     type: 'problem',
     hasSuggestions: true,
     docs: {
-      description: 'Use Config.redacted for secret configuration values',
+      description: 'Use Config.Redacted for secret configuration values',
       category: 'Best Practices',
       recommended: true,
     },
     messages: {
       useRedacted:
-        'Config value "{{name}}" appears to be a secret. Use Config.redacted() instead of Config.string() to prevent accidental exposure in logs. See: https://effect.website/docs/configuration/',
+        'Config value "{{name}}" appears to be a secret. Use Config.Redacted() instead of Config.String() to prevent accidental exposure in logs. See: https://effect.website/docs/v4/configuration',
       replaceWithConfigRedacted:
-        'Replace Config.string() with Config.redacted(). Review the resulting Redacted value type.',
+        'Replace Config.String() with Config.Redacted(). Review the resulting Redacted value type.',
     },
     schema: [],
   },
@@ -1874,13 +2036,13 @@ export const preferRedactedForSecrets = {
 
     return {
       CallExpression(node) {
-        // Match Config.string("SECRET_NAME")
+        // Match Config.String("SECRET_NAME")
         if (
           node.callee.type === 'MemberExpression' &&
           node.callee.object.type === 'Identifier' &&
           node.callee.object.name === 'Config' &&
           node.callee.property.type === 'Identifier' &&
-          node.callee.property.name === 'string' &&
+          node.callee.property.name === 'String' &&
           node.arguments.length > 0 &&
           node.arguments[0].type === 'Literal' &&
           typeof node.arguments[0].value === 'string'
@@ -1903,7 +2065,7 @@ export const preferRedactedForSecrets = {
               report.suggest = [{
                 messageId: 'replaceWithConfigRedacted',
                 fix: (fixer) =>
-                  fixer.replaceText(node.callee.property, 'redacted'),
+                  fixer.replaceText(node.callee.property, 'Redacted'),
               }];
             }
             context.report(report);
@@ -1915,7 +2077,10 @@ export const preferRedactedForSecrets = {
 };
 
 // Pattern #37: Duration over raw milliseconds
-/** Suggests unit-bearing duration literals so timeout values retain their intended unit. */
+/**
+ * Detects raw millisecond durations in Effect calls. Duration literals state
+ * units at the call site and prevent mistaken numeric time conversions.
+ */
 export const preferDurationLiterals = {
   meta: {
     type: 'suggestion',
@@ -1927,7 +2092,7 @@ export const preferDurationLiterals = {
     },
     messages: {
       useDuration:
-        'Use the duration string {{duration}} instead of raw milliseconds. See: https://effect.website/docs/data-types/duration/',
+        'Use the duration string {{duration}} instead of raw milliseconds. See: https://effect.website/docs/v4/data-types/duration',
     },
     schema: [],
   },
@@ -1950,6 +2115,9 @@ export const preferDurationLiterals = {
         return;
       }
       const duration = formatDuration(node.value);
+      if (/[eE]/.test(duration.split(' ')[0])) {
+        return;
+      }
       const canFix = hasCanonicalEffectImport(
         context,
         effectObject,
@@ -2002,7 +2170,7 @@ export const preferDurationLiterals = {
           if (method === 'sleep' && node.arguments.length === 1) {
             reportDuration(node.arguments[0], node.callee.object);
           } else if (
-            (method === 'delay' || method === 'timeout') &&
+            (method === 'delay' || method === 'timeout' || method === 'timeoutOption') &&
             (node.arguments.length === 1 || node.arguments.length === 2)
           ) {
             reportDuration(
@@ -2010,7 +2178,7 @@ export const preferDurationLiterals = {
               node.callee.object
             );
           } else if (
-            (method === 'timeoutFail' || method === 'timeoutTo') &&
+            method === 'timeoutOrElse' &&
             (node.arguments.length === 1 || node.arguments.length === 2)
           ) {
             const options = durationProperty(
@@ -2027,7 +2195,10 @@ export const preferDurationLiterals = {
 };
 
 // Pattern #38: Prefer pipe method
-/** Reports standalone `pipe` calls so transformation ownership stays visible on the input value. */
+/**
+ * Prefers the Effect pipe method over a standalone utility. The uniform form
+ * keeps multi-step Effect transformations readable from left to right.
+ */
 export const preferPipeMethod = {
   meta: {
     type: 'suggestion',
@@ -2039,7 +2210,7 @@ export const preferPipeMethod = {
     },
     messages: {
       usePipeMethod:
-        'Prefer value.pipe(...) over pipe(value, ...) for better readability. See: https://effect.website/docs/getting-started/building-pipelines/',
+        'Prefer value.pipe(...) over pipe(value, ...) for better readability. See: https://effect.website/docs/v4/getting-started/building-pipelines',
       replaceWithPipeMethod:
         'Replace the standalone pipe call with the value pipe method. Review method availability.',
     },
@@ -2099,7 +2270,10 @@ export const preferPipeMethod = {
 };
 
 // Pattern #39: No andThen with async function
-/** Reports async `andThen` callbacks that hide Promise failures from the Effect error type. */
+/**
+ * Rejects async callbacks passed to `Effect.andThen`. Such callbacks introduce
+ * a Promise boundary and lose the Effect error and interruption contract.
+ */
 export const noAndThenWithAsync = {
   meta: {
     type: 'problem',
@@ -2110,7 +2284,7 @@ export const noAndThenWithAsync = {
     },
     messages: {
       noAsyncInAndThen:
-        'Avoid async functions in Effect.andThen - use Effect.tryPromise to wrap the async operation, or Effect.gen for the entire workflow. See: https://effect.website/docs/getting-started/using-generators/',
+        'Avoid async functions in Effect.andThen - use Effect.tryPromise to wrap the async operation, or Effect.gen for the entire workflow. See: https://effect.website/docs/v4/getting-started/using-generators',
     },
     schema: [],
   },
@@ -2139,125 +2313,37 @@ export const noAndThenWithAsync = {
   },
 };
 
-// Pattern #40: Suggest batching option
-//
-// NARROWED 2026-07-21 (provider-routing, BLOCKER-toolchain-gate-integrity).
-//
-// This rule used to fire on EVERY `Effect.forEach` that did not pass
-// `batching`. That made it a defect generator, because request batching is
-// only meaningful when the mapped effect actually goes through a `Request` /
-// `RequestResolver` — and in effect 3.22 a *failing* `Effect.forEach` under
-// `{ batching: true }` NEVER SETTLES.
-//
-// The cost of the old behaviour, measured on this repo (task T1.6):
-// the migration runner hung forever while holding the cluster-wide
-// `pg_advisory_xact_lock(87351502)`, wedging every other process's migrations,
-// so the sha256 checksum guard could never fire. Four row-decode loops carried
-// the same pattern, so a single undecodable row hung a read instead of failing
-// it. Removing the option from five sites took one suite from 130s to 12s.
-//
-// So the rule now fires ONLY where batching could do something: the mapped
-// callback must syntactically involve Request machinery. Where no `Request` is
-// mapped, `{ batching: true }` buys nothing and costs a deadlock, and the rule
-// stays silent rather than demanding it.
-/** Identifies request code where batching provides a real benefit instead of only extra failure risk. */
-const REQUEST_MACHINERY = /\bRequestResolver\b|\bEffect\s*\.\s*request\b|\bRequest\s*\.\s*(?:of|tagged|Class)\b/;
-
-/** Suggests batching only where a mapped request can benefit without a broad false-positive rule. */
-export const suggestBatchingOption = {
-  meta: {
-    type: 'suggestion',
-    docs: {
-      description:
-        'Suggest adding batching option to Effect.forEach, but only where a Request/RequestResolver is actually mapped',
-      category: 'Best Practices',
-      recommended: false,
-    },
-    messages: {
-      considerBatching:
-        'This Effect.forEach maps a Request/RequestResolver, so { batching: true } may help. Note: in effect 3.22 a FAILING Effect.forEach under batching never settles — only add it if every mapped effect is infallible, or handle failures outside the loop. See: https://effect.website/docs/caching-and-batching/batching/',
-    },
-    schema: [],
-  },
-  create(context) {
-    const sourceCode = context.sourceCode ?? context.getSourceCode();
-
-    /**
-     * Batching only does anything when the mapped effect resolves through a
-     * Request/RequestResolver. Without one the option is inert except for the
-     * effect 3.22 failure deadlock, so demanding it is actively harmful.
-     */
-    const mapsARequest = (node) => {
-      const mapper = node.arguments[1];
-      if (mapper === undefined) {
-        return false;
-      }
-      return REQUEST_MACHINERY.test(sourceCode.getText(mapper));
-    };
-
-    return {
-      CallExpression(node) {
-        if (
-          node.callee.type === 'MemberExpression' &&
-          node.callee.object.type === 'Identifier' &&
-          node.callee.object.name === 'Effect' &&
-          node.callee.property.type === 'Identifier' &&
-          node.callee.property.name === 'forEach'
-        ) {
-          if (!mapsARequest(node)) {
-            return;
-          }
-
-          // Check if options object is provided with batching
-          const hasOptions = node.arguments.length >= 3;
-          if (hasOptions) {
-            const optionsArg = node.arguments[2];
-            if (optionsArg.type === 'ObjectExpression') {
-              const hasBatching = optionsArg.properties.some(
-                (prop) =>
-                  prop.type === 'Property' &&
-                  prop.key.type === 'Identifier' &&
-                  prop.key.name === 'batching'
-              );
-              if (!hasBatching) {
-                context.report({
-                  node: optionsArg,
-                  messageId: 'considerBatching',
-                });
-              }
-            }
-          } else if (node.arguments.length === 2) {
-            context.report({
-              node,
-              messageId: 'considerBatching',
-            });
-          }
-        }
-      },
-    };
-  },
-};
-
 // Pattern #41: No Effect.provide in loops
-/** Reports repeated layer provision in loops, which defeats shared setup and can hide resource churn. */
+/**
+ * Rejects provisioning a layer inside a loop or a per-element callback such as
+ * `items.map(...)` or `Effect.forEach(...)`. Rebuilding the same dependencies
+ * per iteration wastes resources and can give each iteration inconsistent state.
+ */
 export const noProvideInLoop = {
   meta: {
     type: 'problem',
     docs: {
-      description: 'Avoid Effect.provide inside loops - provide at outer scope',
+      description: 'Avoid Effect.provide inside loops and per-element callbacks - provide at outer scope',
       category: 'Best Practices',
       recommended: true,
     },
     messages: {
       noProvideInLoop:
-        'Avoid calling Effect.provide inside loops - it creates new contexts on each iteration. Provide the layer at the outer scope instead. See: https://effect.website/docs/requirements-management/layers/',
+        'Avoid calling Effect.provide inside loops or per-element callbacks - it builds the layer again for each element. Provide the layer at the outer scope instead. See: https://effect.website/docs/v4/requirements-management/layers',
     },
     schema: [],
   },
   create(context) {
     let loopDepth = 0;
+    let callbackDepth = 0;
 
     return {
+      ':function'(node) {
+        if (isIterationCallback(node)) callbackDepth++;
+      },
+      ':function:exit'(node) {
+        if (isIterationCallback(node)) callbackDepth--;
+      },
       ForStatement() { loopDepth++; },
       'ForStatement:exit'() { loopDepth--; },
       ForInStatement() { loopDepth++; },
@@ -2270,25 +2356,82 @@ export const noProvideInLoop = {
       'DoWhileStatement:exit'() { loopDepth--; },
 
       CallExpression(node) {
-        if (loopDepth > 0) {
-          if (
-            node.callee.type === 'MemberExpression' &&
-            node.callee.property.type === 'Identifier' &&
-            (node.callee.property.name === 'provide' || node.callee.property.name === 'provideService')
-          ) {
-            context.report({
-              node,
-              messageId: 'noProvideInLoop',
-            });
-          }
+        if (
+          loopDepth > 0 &&
+          node.callee.type === 'MemberExpression' &&
+          node.callee.property.type === 'Identifier' &&
+          (node.callee.property.name === 'provide' || node.callee.property.name === 'provideService')
+        ) {
+          context.report({
+            node,
+            messageId: 'noProvideInLoop',
+          });
+          return;
+        }
+        // A per-element callback is a loop body too. Only `Effect.provide`
+        // counts here: the style guide forbids building a layer per element,
+        // while `Effect.provideService` is the only way to set a v4
+        // `Context.Reference` and `Layer.provide` only composes layers.
+        if (callbackDepth > 0 && isEffectMember(node.callee, 'provide')) {
+          context.report({ node, messageId: 'noProvideInLoop' });
         }
       },
     };
   },
 };
 
+/** Methods that run their callback once per element of a collection or stream. */
+const PER_ELEMENT_METHODS = new Set(['map', 'flatMap', 'forEach', 'mapEffect']);
+
+/**
+ * Modules whose `map` and `flatMap` transform one value rather than iterate,
+ * so a callback passed to them runs once and is not a loop body.
+ */
+const SINGLE_VALUE_MODULES = new Set([
+  'Cause', 'Config', 'Effect', 'Exit', 'Layer', 'Option', 'Result', 'Schema',
+]);
+
+/** True when `node` is the non-computed member access `Effect.<name>`. */
+const isEffectMember = (node, name) =>
+  node.type === 'MemberExpression' &&
+  !node.computed &&
+  node.object.type === 'Identifier' &&
+  node.object.name === 'Effect' &&
+  node.property.type === 'Identifier' &&
+  node.property.name === name;
+
+/**
+ * True when `fn` is the callback of a per-element iteration such as
+ * `items.map(...)`, `Effect.forEach(items, ...)` or `Stream.mapEffect(...)`.
+ * `Effect.map` and `Effect.flatMap` run their callback once, so they do not
+ * qualify; any `forEach` iterates and does.
+ */
+const isIterationCallback = (fn) => {
+  const call = fn.parent;
+  if (!call || call.type !== 'CallExpression' || !call.arguments.includes(fn)) {
+    return false;
+  }
+  const callee = call.callee;
+  if (
+    callee.type !== 'MemberExpression' ||
+    callee.computed ||
+    callee.property.type !== 'Identifier' ||
+    !PER_ELEMENT_METHODS.has(callee.property.name)
+  ) {
+    return false;
+  }
+  if (callee.property.name === 'forEach') return true;
+  return !(
+    callee.object.type === 'Identifier' &&
+    SINGLE_VALUE_MODULES.has(callee.object.name)
+  );
+};
+
 // Pattern #42: Prefer Effect.gen over long chains
-/** Reports long method chains that become clearer and safer as sequential `Effect.gen` code. */
+/**
+ * Flags long fluent Effect chains that hide control flow. Effect.gen gives
+ * complex sequential programs explicit local names and readable failure paths.
+ */
 export const preferGenOverLongChains = {
   meta: {
     type: 'suggestion',
@@ -2299,7 +2442,7 @@ export const preferGenOverLongChains = {
     },
     messages: {
       preferGen:
-        'Consider using Effect.gen for better readability when chaining 4+ operations. See: https://effect.website/docs/getting-started/using-generators/',
+        'Consider using Effect.gen for better readability when chaining 4+ operations. See: https://effect.website/docs/v4/getting-started/using-generators',
     },
     schema: [],
   },
@@ -2339,18 +2482,21 @@ export const preferGenOverLongChains = {
 };
 
 // Pattern #43: No class extends Error
-/** Reports Error subclasses so expected failures have stable tags and typed payloads. */
+/**
+ * Prevents native Error subclasses in expected error paths. Tagged errors make
+ * each failure variant visible for typed catch and recovery operations.
+ */
 export const noClassExtendsError = {
   meta: {
     type: 'problem',
     docs: {
-      description: 'Disallow class extends Error - use Data.TaggedError instead',
+      description: 'Disallow class extends Error - use Schema.TaggedError or Data.TaggedError instead',
       category: 'Best Practices',
       recommended: true,
     },
     messages: {
       noExtendsError:
-        'Avoid "class X extends Error" - use Data.TaggedError for typed, trackable errors in Effect. See: https://effect.website/docs/error-management/expected-errors/',
+        'Avoid "class X extends Error" - use Schema.TaggedError (the upstream default) or Data.TaggedError for typed, trackable errors in Effect. See: https://effect.website/docs/v4/error-management/expected-errors',
     },
     schema: [],
   },
@@ -2389,7 +2535,10 @@ export const noClassExtendsError = {
 };
 
 // Pattern #44: No interface with _tag property
-/** Reports interfaces that hand-roll tags instead of using Effect's tagged data constructors. */
+/**
+ * Rejects manually shaped tagged interfaces. Effect data and schema constructors
+ * provide standard discriminated-union behaviour without duplicated contracts.
+ */
 export const noInterfaceWithTag = {
   meta: {
     type: 'problem',
@@ -2400,7 +2549,7 @@ export const noInterfaceWithTag = {
     },
     messages: {
       noTagInInterface:
-        'Avoid manually defining _tag in interfaces. Use Schema.TaggedStruct for schemas, Data.TaggedClass for data types, or Data.TaggedError for errors. See: https://effect.website/docs/schema/basic-usage/#discriminated-unions',
+        'Avoid manually defining _tag in interfaces. Use Schema.TaggedStruct for schemas, Data.TaggedClass for data types, or Schema.TaggedError for errors. See: https://effect.website/docs/v4/schema/basic-usage#discriminated-unions',
     },
     schema: [],
   },
@@ -2447,7 +2596,10 @@ export const noInterfaceWithTag = {
 // =============================================================================
 
 // Pattern #45: Prefer Context.Service over the retired v3 service constructors
-/** Reports legacy Context service declarations so services use the current Effect constructor. */
+/**
+ * Prefers the current Context.Service API for new services. This avoids retired
+ * v3 service constructors and gives each service one supported construction form.
+ */
 export const preferContextService = {
   meta: {
     type: 'problem',
@@ -2459,7 +2611,7 @@ export const preferContextService = {
     },
     messages: {
       preferContextService:
-        '{{ctor}} was removed in Effect v4. Define the service with Context.Service instead: `Context.Service<Self, Shape>()(\'id\')` for the class form, `Context.Service<T>(\'id\')` for the function form. Note the identifier moved from the leading call to a trailing one. See: https://effect.website/docs/requirements-management/services/',
+        '{{ctor}} was removed in Effect v4. Define the service with Context.Service instead: `Context.Service<Self, Shape>()(\'id\')` for the class form, `Context.Service<T>(\'id\')` for the function form. Note the identifier moved from the leading call to a trailing one. See: https://effect.website/docs/v4/requirements-management/services',
     },
     schema: [],
   },
@@ -2496,7 +2648,10 @@ export const preferContextService = {
 };
 
 // Pattern #46: Require a service identifier
-/** Requires a stable service identifier so diagnostics and dependency graphs remain understandable. */
+/**
+ * Requires an explicit service identifier where Context.Service needs one. The
+ * identifier is the stable key that callers use to obtain the dependency.
+ */
 export const requireServiceIdentifier = {
   meta: {
     type: 'problem',
@@ -2508,7 +2663,7 @@ export const requireServiceIdentifier = {
     },
     messages: {
       missingIdentifier:
-        'Context.Service needs a string identifier for debugging: `Context.Service<Self, Shape>()("ServiceName")` or `Context.Service<T>("@app/ServiceName")`. See: https://effect.website/docs/requirements-management/services/',
+        'Context.Service needs a string identifier for debugging: `Context.Service<Self, Shape>()("ServiceName")` or `Context.Service<T>("@app/ServiceName")`. See: https://effect.website/docs/v4/requirements-management/services',
     },
     schema: [],
   },
@@ -2563,7 +2718,10 @@ export const requireServiceIdentifier = {
 };
 
 // Pattern #47: Suggest ManagedRuntime
-/** Suggests ManagedRuntime at application boundaries that otherwise assemble layers for every run. */
+/**
+ * Identifies repeated runtime construction that a ManagedRuntime can own. A
+ * managed runtime centralises lifecycle cleanup at an application boundary.
+ */
 export const suggestManagedRuntime = {
   meta: {
     type: 'suggestion',
@@ -2574,7 +2732,7 @@ export const suggestManagedRuntime = {
     },
     messages: {
       useManagedRuntime:
-        'Consider using ManagedRuntime.make() for repeated Effect.runPromise calls with the same layers. See: https://effect.website/docs/runtime/',
+        'Consider using ManagedRuntime.make() for repeated Effect.runPromise calls with the same layers. See: https://effect.website/docs/v4/runtime',
     },
     schema: [],
   },
@@ -2613,7 +2771,10 @@ export const suggestManagedRuntime = {
 };
 
 // Pattern #48: No Layer with duplicate service
-/** Reports duplicate service providers in a composed layer because their selection is ambiguous. */
+/**
+ * Detects layers that provide the same service multiple times. Duplicate
+ * bindings make selection order implicit and can conceal configuration errors.
+ */
 export const noLayerDuplicateService = {
   meta: {
     type: 'problem',
@@ -2625,7 +2786,7 @@ export const noLayerDuplicateService = {
     },
     messages: {
       potentialDuplicate:
-        'Layer.merge or Layer.mergeAll may create duplicate services - ensure layers provide distinct services. See: https://effect.website/docs/requirements-management/layers/',
+        'Layer.merge or Layer.mergeAll may create duplicate services - ensure layers provide distinct services. See: https://effect.website/docs/v4/requirements-management/layers',
       removeDuplicate:
         'Remove the exact duplicate Layer argument. Review the resulting Layer requirements.',
     },
@@ -2728,7 +2889,10 @@ export const noLayerDuplicateService = {
 // =============================================================================
 
 // Pattern #49: Prefer Schema annotations
-/** Suggests Schema annotations so generated schemas retain useful names and documentation. */
+/**
+ * Encourages schema annotations instead of separate metadata constructs. This
+ * keeps validation shape and its descriptive metadata in one maintained value.
+ */
 export const preferSchemaAnnotations = {
   meta: {
     type: 'suggestion',
@@ -2740,7 +2904,7 @@ export const preferSchemaAnnotations = {
     },
     messages: {
       addAnnotations:
-        'Consider adding .annotate({ identifier: "Name" }) to Schema for better error messages and debugging. See: https://effect.website/docs/schema/basic-usage/',
+        'Consider adding .annotate({ identifier: "Name" }) to Schema for better error messages and debugging. See: https://effect.website/docs/v4/schema/basic-usage',
       addIdentifierAnnotation:
         'Add the Schema identifier annotation "{{name}}". Review generated Schema metadata.',
     },
@@ -2783,7 +2947,7 @@ export const preferSchemaAnnotations = {
                 fix: (fixer) =>
                   fixer.insertTextAfter(
                     node.init,
-                    `.annotations({ identifier: ${JSON.stringify(node.id.name)} })`
+                    `.annotate({ identifier: ${JSON.stringify(node.id.name)} })`
                   ),
               }];
             }
@@ -2796,7 +2960,10 @@ export const preferSchemaAnnotations = {
 };
 
 // Pattern #50: No Schema.Any or Schema.Unknown in production
-/** Reports unconstrained schemas where a concrete decoded data contract is required. */
+/**
+ * Rejects broad production schemas that erase decoded data guarantees. The rule
+ * permits documented JSON-string inner schemas where a shape is unavailable.
+ */
 export const noSchemaAnyUnknown = {
   meta: {
     type: 'problem',
@@ -2807,9 +2974,9 @@ export const noSchemaAnyUnknown = {
     },
     messages: {
       noSchemaAny:
-        'Avoid Schema.Any - it provides no type safety. Use a specific schema type instead. See: https://effect.website/docs/schema/basic-usage/',
+        'Avoid Schema.Any - it provides no type safety. Use a specific schema type instead. See: https://effect.website/docs/v4/schema/basic-usage',
       noSchemaUnknown:
-        'Avoid Schema.Unknown in production code - use a specific schema for proper validation. See: https://effect.website/docs/schema/basic-usage/',
+        'Avoid Schema.Unknown in production code - use a specific schema for proper validation. See: https://effect.website/docs/v4/schema/basic-usage',
     },
     schema: [],
   },
@@ -2838,7 +3005,10 @@ export const noSchemaAnyUnknown = {
 };
 
 // Pattern #51: Prefer branded types for IDs
-/** Suggests branded schemas when identifiers need compile-time separation from plain strings. */
+/**
+ * Detects unbranded identifier schemas. Brands prevent values from different
+ * identifier domains from being accidentally exchanged at compile time.
+ */
 export const preferSchemaBrand = {
   meta: {
     type: 'suggestion',
@@ -2850,7 +3020,7 @@ export const preferSchemaBrand = {
     },
     messages: {
       useBrand:
-        'Consider using Schema.String.pipe(Schema.brand("{{name}}")) for type-safe IDs. Branded types prevent mixing different ID types. See: https://effect.website/docs/schema/basic-usage/',
+        'Consider using Schema.String.pipe(Schema.brand("{{name}}")) for type-safe IDs. Branded types prevent mixing different ID types. See: https://effect.website/docs/v4/schema/basic-usage',
       addSchemaBrand:
         'Add the Schema brand "{{name}}". Review the public field type.',
     },
@@ -2929,7 +3099,10 @@ export const preferSchemaBrand = {
 };
 
 // Pattern #21: Effect Boundary Control (Effect.runSync -> proper boundaries)
-/** Reports synchronous Effect execution outside a proven application or framework boundary. */
+/**
+ * Restricts synchronous Effect execution to approved boundary modules. Direct
+ * execution in application logic bypasses layer lifetime and error handling.
+ */
 export const noEffectRunSyncUnguarded = {
   meta: {
     type: 'problem',
@@ -2940,9 +3113,9 @@ export const noEffectRunSyncUnguarded = {
     },
     messages: {
       noRunSync:
-        'Effect.runSync should only be used at program boundaries (main entry points, CLI handlers, test setup). Consider Effect.runPromise for async contexts or proper Effect composition. See: https://effect.website/docs/getting-started/running-effects/',
+        'Effect.runSync should only be used at program boundaries (main entry points, CLI handlers, test setup). Consider Effect.runPromise for async contexts or proper Effect composition. See: https://effect.website/docs/v4/getting-started/running-effects',
       noRunSyncExit:
-        'Effect.runSyncExit should only be used at program boundaries. Consider Effect.runPromiseExit or proper Effect composition. See: https://effect.website/docs/getting-started/running-effects/',
+        'Effect.runSyncExit should only be used at program boundaries. Consider Effect.runPromiseExit or proper Effect composition. See: https://effect.website/docs/v4/getting-started/running-effects',
     },
     schema: [],
   },
@@ -2986,7 +3159,10 @@ export const noEffectRunSyncUnguarded = {
 // See AGENTS.md §"What this bundle does not cover, on purpose".
 
 // Pattern #19: Scheduling (setTimeout -> Effect.sleep/Schedule)
-/** Reports host timers so delay and retry policy remain cancellable and testable in Effect. */
+/**
+ * Requires Effect scheduling instead of timer globals. Effect sleep and
+ * schedules are cancellable and remain tied to the parent scope.
+ */
 export const noSetTimeoutUseSchedule = {
   meta: {
     type: 'problem',
@@ -2998,11 +3174,11 @@ export const noSetTimeoutUseSchedule = {
     },
     messages: {
       noSetTimeout:
-        'Avoid setTimeout - use Effect.sleep or Effect.delay instead. For repeated execution, use Schedule.repeat. See: https://effect.website/docs/scheduling/introduction/',
+        'Avoid setTimeout - use Effect.sleep or Effect.delay instead. For repeated execution, use Effect.repeat with a Schedule. See: https://effect.website/docs/v4/scheduling/using-schedules',
       noSetInterval:
-        'Avoid setInterval - use Schedule.repeat or Effect.repeat instead for structured recurring tasks. See: https://effect.website/docs/scheduling/introduction/',
+        'Avoid setInterval - use Effect.repeat with Schedule.spaced instead for structured recurring tasks. See: https://effect.website/docs/v4/scheduling/using-schedules',
       noClearTimeout:
-        'Avoid clearTimeout - Effect handles cancellation via Fiber interruption. See: https://effect.website/docs/concurrency/fibers/',
+        'Avoid clearTimeout - Effect handles cancellation via Fiber interruption. See: https://effect.website/docs/v4/concurrency/fibers',
     },
     schema: [],
   },
@@ -3036,21 +3212,24 @@ export const noSetTimeoutUseSchedule = {
 };
 
 // Pattern #52: No String(err) in Effect.catch — loses real error messages
-/** Reports string failures in catch handlers so error channels preserve structured diagnostic context. */
+/**
+ * Detects `String(error)` inside Effect recovery callbacks. String conversion
+ * can discard tagged error details that logging and recovery code require.
+ */
 export const noStringErrorInCatchAll = {
   meta: {
     type: 'problem',
     docs: {
       description:
-        'Disallow String(err) or template literal ${err} inside Effect.catch — Effect wraps errors in UnknownException whose toString() returns "An unknown error occurred in Effect.try" instead of the real message. Extract the nested cause instead.',
+        'Review String(err) and template literal ${err} inside Effect.catch or Effect.catchCause. Preserve the actual typed error fields and inspect the error structure before extracting a message.',
       category: 'Possible Errors',
       recommended: true,
     },
     messages: {
       noStringErr:
-        'String({{name}}) inside Effect.catch loses the real error message. Effect wraps errors in UnknownException/FiberFailure — use a helper to extract the nested cause (e.g. err.error?.cause?.message).',
+        'Review String({{name}}) in this error handler. Preserve useful typed error fields and inspect the actual error structure; do not assume a cause field exists.',
       noTemplateLiteralErr:
-        '`${{{name}}}` inside Effect.catch loses the real error message. Effect wraps errors in UnknownException/FiberFailure — use a helper to extract the nested cause.',
+        'Review `${{{name}}}` in this error handler. Preserve useful typed error fields and inspect the actual error structure; do not assume a cause field exists.',
     },
     schema: [],
   },
@@ -3143,6 +3322,40 @@ export const noStringErrorInCatchAll = {
   },
 };
 
+// Style guide: a Promise that can reject goes through Effect.tryPromise
+/**
+ * Flags `Effect.promise(...)`. It turns a rejection into a defect, so an
+ * upstream failure skips every typed handler and surfaces as a crash. The
+ * style guide wraps a Promise that can reject with `Effect.tryPromise` and maps
+ * the cause to a tagged error. Whether a Promise can reject is not visible in
+ * syntax, so a Promise that provably never rejects needs a scoped exception.
+ */
+export const noEffectPromiseUseTryPromise = {
+  meta: {
+    type: 'problem',
+    docs: {
+      description:
+        'Disallow Effect.promise - use Effect.tryPromise so a rejection becomes a typed failure',
+      category: 'Best Practices',
+      recommended: true,
+    },
+    messages: {
+      useTryPromise:
+        'Avoid Effect.promise() - a rejection becomes a defect that no typed handler sees. Use Effect.tryPromise({ try, catch }) and map the cause to a tagged error. See: https://effect.website/docs/v4/getting-started/creating-effects',
+    },
+    schema: [],
+  },
+  create(context) {
+    return {
+      CallExpression(node) {
+        if (isEffectMember(node.callee, 'promise')) {
+          context.report({ node, messageId: 'useTryPromise' });
+        }
+      },
+    };
+  },
+};
+
 /**
  * All Effect rules as a plugin object
  */
@@ -3194,7 +3407,6 @@ export const effectRulesPlugin = {
     'prefer-duration-literals': preferDurationLiterals,
     'prefer-pipe-method': preferPipeMethod,
     'no-andthen-with-async': noAndThenWithAsync,
-    'suggest-batching-option': suggestBatchingOption,
     'no-provide-in-loop': noProvideInLoop,
     'prefer-gen-over-long-chains': preferGenOverLongChains,
     'no-class-extends-error': noClassExtendsError,
@@ -3213,5 +3425,8 @@ export const effectRulesPlugin = {
 
     // Pattern #52: Error Message Preservation
     'no-string-error-in-catchall': noStringErrorInCatchAll,
+
+    // Style guide: Promise boundaries
+    'no-effect-promise-use-trypromise': noEffectPromiseUseTryPromise,
   },
 };

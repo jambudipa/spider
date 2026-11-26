@@ -36,8 +36,9 @@ import { MiddlewareError } from './errors/effect-errors.js';
  *     Effect.sync(() => console.log(result.pageData.url))
  *   );
  *
- *   const stats = yield* spider.crawl('https://example.com', collectSink);
- *   console.log(`Crawled ${stats.totalPages} pages`);
+ *   // SpiderService.crawl resolves to `{ completed: true }` only.
+ *   const result = yield* spider.crawl('https://example.com', collectSink);
+ *   console.log(`Completed: ${result.completed}`);
  * });
  * ```
  *
@@ -50,7 +51,8 @@ export interface ISpider {
    *
    * @param urlString - The starting URL for crawling
    * @param sink - Sink to process crawl results as they're produced
-   * @returns Effect containing crawl statistics (total pages, completion status)
+   * @returns Effect typed with `totalPages`; SpiderService.crawl resolves to
+   * `{ completed: true }` only and does not set `totalPages`
    */
   crawl<A, E, R>(
     _urlString: string,
@@ -58,9 +60,10 @@ export interface ISpider {
   ): Effect.Effect<{ totalPages: number; completed: boolean }, Error>;
 
   /**
-   * Returns the list of URLs that have been visited during crawling.
+   * Declared for a list of visited URLs. SpiderService does not implement
+   * this member.
    *
-   * @returns Effect containing array of visited URLs
+   * @returns Effect containing array of visited URLs, on an implementation that provides it
    */
   getVisitedUrls(): Effect.Effect<string[]>;
 }
@@ -118,13 +121,13 @@ export interface ISpiderScheduler {
    * Adds a crawl task to the processing queue with optional priority.
    *
    * @param request - Crawl task containing URL and depth
-   * @param priority - Optional priority (higher numbers = higher priority, default: 0)
+   * @param priority - Optional priority (default: 0); the live queue is FIFO, and priority only orders a restored queue
    * @returns Effect containing boolean indicating if task was added (false if duplicate)
    */
   enqueue(_request: CrawlTask, _priority?: number): Effect.Effect<boolean>;
 
   /**
-   * Retrieves the next highest-priority task from the queue.
+   * Retrieves the oldest queued task (FIFO).
    *
    * @returns Effect containing the next priority request
    */
@@ -223,7 +226,8 @@ export interface IMiddlewareManager {
    * @param error - The error that occurred
    * @param request - The request that caused the error
    * @param middlewares - Array of middleware to apply
-   * @returns Effect containing a recovered response or null
+   * @returns Effect containing the recovered response, or null when none recovers.
+   * The MiddlewareManager implementation returns an `Option` instead
    */
   processException(
     _error: Error,
@@ -235,8 +239,9 @@ export interface IMiddlewareManager {
 /**
  * Rate limiting middleware service interface.
  *
- * Provides rate limiting functionality for respectful crawling,
- * controlling request frequency at both global and per-domain levels.
+ * Provides rate limiting for respectful crawling: a per-domain
+ * requests-per-second limit and an optional fixed delay. `maxConcurrentRequests`
+ * is not read.
  *
  * @group Middleware
  * @public

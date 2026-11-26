@@ -8,7 +8,8 @@ import { PageData } from '../PageData/PageData.js';
 
 /**
  * Represents a single crawling task with URL and depth information.
- * Used internally by the Spider service for task management.
+ * Task shape for the middleware pipeline only; the Spider service uses its own
+ * `CrawlTask` type.
  */
 export interface CrawlTask {
   /** The URL to be crawled */

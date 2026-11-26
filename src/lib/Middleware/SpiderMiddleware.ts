@@ -33,7 +33,7 @@ export { SpiderRequest, SpiderResponse } from './types.js';
  *
  *   processException: (error, request) => Effect.gen(function* () {
  *     console.error(`Error processing ${request.task.url}: ${error.message}`);
- *     return null; // Let the error propagate
+ *     return Option.none<SpiderResponse>(); // Do not recover
  *   })
  * };
  * ```
@@ -75,7 +75,12 @@ export interface SpiderMiddleware {
  * The MiddlewareManager orchestrates the execution of middleware in the correct order:
  * - Requests are processed forward through the middleware array
  * - Responses are processed in reverse order (last middleware first)
- * - Exceptions are processed in reverse order for proper error handling
+ * - Exceptions are processed in reverse order; each middleware's answer replaces
+ *   the previous one, so the first-listed middleware that implements
+ *   `processException` decides the result
+ *
+ * The crawl in `SpiderService` does not run this pipeline. Callers invoke it
+ * themselves.
  *
  * @example
  * ```typescript
@@ -153,9 +158,11 @@ export class MiddlewareManager extends Context.Service<MiddlewareManager>()(
       /**
        * Processes an exception through the middleware pipeline in reverse order.
        *
-       * Middleware are given a chance to handle or recover from exceptions.
-       * If a middleware returns Option.some(SpiderResponse), it indicates successful recovery.
-       * If it returns Option.none(), the exception continues to propagate.
+       * Each middleware that implements `processException` runs, from last to
+       * first, and its result replaces the previous result. A recovery
+       * (`Option.some`) from a later middleware is therefore discarded when an
+       * earlier-listed middleware returns `Option.none()`. The returned value is
+       * the answer of the first-listed middleware that implements the hook.
        *
        * @param error - The error that occurred
        * @param request - The request that caused the error
@@ -188,8 +195,8 @@ export class MiddlewareManager extends Context.Service<MiddlewareManager>()(
 /**
  * Provides rate limiting functionality for respectful crawling.
  *
- * Controls request frequency at both global and per-domain levels to prevent
- * overwhelming target servers and avoid being blocked.
+ * Applies a per-domain requests-per-second limit and an optional fixed delay
+ * before each request. `maxConcurrentRequests` is accepted but not read.
  *
  * @example
  * ```typescript
@@ -420,8 +427,9 @@ export class UserAgentMiddleware extends Context.Service<UserAgentMiddleware>()(
 /**
  * Collects statistics about crawling activity.
  *
- * Tracks various metrics including requests processed, response codes,
- * bytes downloaded, and processing times for monitoring and optimization.
+ * Counts requests processed, response status codes, exceptions, and HTML body
+ * characters (`bytes_downloaded`), plus the total runtime since the layer built.
+ * It does not record per-request processing times.
  *
  * @example
  * ```typescript

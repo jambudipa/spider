@@ -25,6 +25,8 @@ export class SpiderCompleteEvent extends Data.TaggedClass('SpiderComplete')<{
 /**
  * Spider lifecycle ended with an error.
  *
+ * Not emitted by the crawl: a failed crawl produces no `SpiderErrorEvent`.
+ *
  * @group Observability
  * @public
  */
@@ -65,8 +67,8 @@ export class DomainCompleteEvent extends Data.TaggedClass('DomainComplete')<{
   /**
    * Pass index this completion belongs to. `0` for the initial pass (always
    * the case when `domainRetry` is disabled); incremented for each retry
-   * pass triggered by `domainRetry`. Defaults to `0` for backwards
-   * compatibility.
+   * pass triggered by `domainRetry`. The field is required; every emit site
+   * sets it.
    */
   readonly cycle: number;
 }> {}
@@ -228,7 +230,7 @@ export class StartUrlRedirectedEvent extends Data.TaggedClass('StartUrlRedirecte
  *
  * These represent observable lifecycle and progress signals — not log lines.
  * Diagnostic and edge-case messages flow through Effect's standard `Logger`
- * system instead, where clients override via `Logger.replace`.
+ * system instead, where clients override via `Logger.layer`.
  *
  * Clients consume these events by providing a custom {@link SpiderEventSink}
  * layer; the default ({@link SpiderEventSinkNoop}) discards them.
@@ -275,8 +277,11 @@ export interface SpiderEventSinkService {
  * });
  *
  * program.pipe(
- *   Effect.provide(SpiderService.layer),
- *   Effect.provide(MySink),
+ *   Effect.provide(
+ *     SpiderService.layer.pipe(
+ *       Layer.provide(Layer.mergeAll(SpiderConfig.layer, MySink)),
+ *     ),
+ *   ),
  * );
  * ```
  *

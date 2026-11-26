@@ -7,7 +7,7 @@
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { Effect, Layer, Ref, Sink } from 'effect';
+import { Deferred, Effect, Fiber, Layer, Ref, Sink } from 'effect';
 import { SpiderService } from '../../../lib/Spider/Spider.service.js';
 import type {
   CrawlResult,
@@ -156,4 +156,61 @@ describe('crawl regressions (docs/bugs.md)', () => {
     expect(ofTag(events, 'DomainComplete')[0]?.pagesScraped).toBe(2);
     expect(ofTag(events, 'SpiderComplete')[0]?.details?.totalPages).toBe(2);
   });
+
+  it('should report the pages scraped so far in SpiderStoppedEvent when the crawl is aborted (bug 14)', async () => {
+    const site: Site = { '/': page('home', ['/slow']) };
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+      const url = new URL(
+        typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+      );
+      const body = site[url.pathname];
+      if (body !== undefined) {
+        return Promise.resolve(
+          new Response(body, { status: 200, headers: { 'content-type': 'text/html' } })
+        );
+      }
+      // `/slow` hangs until the crawl aborts it.
+      return new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () =>
+          reject(new DOMException('Aborted', 'AbortError'))
+        );
+      });
+    });
+    const events = await Effect.runPromise(Ref.make<SpiderEvent[]>([]));
+    const config = makeSpiderConfig({
+      ignoreRobotsTxt: true,
+      requestDelayMs: 0,
+      maxConcurrentWorkers: 1,
+      concurrency: 1,
+      stopMode: { kind: 'interrupt', gracePeriodMs: 200 },
+      fetchRetry: { maxAttempts: 1, baseBackoffMs: 0, retryOn: [] },
+    });
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const stop = yield* Deferred.make<void>();
+        const spider = yield* SpiderService;
+        const fiber = yield* Effect.forkChild(
+          spider.crawl('https://bug14.test/', Sink.drain, { externalStopSignal: stop })
+        );
+        yield* Effect.sleep(300);
+        yield* Deferred.succeed(stop, undefined);
+        yield* Fiber.join(fiber);
+      }).pipe(
+        Effect.provide(
+          SpiderService.layer.pipe(
+            Layer.provideMerge(
+              Layer.mergeAll(
+                SpiderConfig.layerWith(config),
+                Layer.succeed(SpiderEventSink, {
+                  emit: (event) => Ref.update(events, (xs) => [...xs, event]),
+                })
+              )
+            )
+          )
+        )
+      )
+    );
+    const stopped = ofTag(await Effect.runPromise(Ref.get(events)), 'SpiderStopped');
+    expect(stopped.map((e) => e.totalPages)).toEqual([1]);
+  }, 10_000);
 });

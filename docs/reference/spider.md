@@ -308,7 +308,8 @@ crawlSingle: (
   uaCache?: MutableRef.MutableRef<HashMap.HashMap<string, string>>,
   originalStartUrl?: string,
   cycle?: number,
-  activeConfig?: SpiderConfigService
+  activeConfig?: SpiderConfigService,
+  crawlPagesScraped?: MutableRef.MutableRef<number>
 ) => Effect.Effect<
   {
     completed: boolean

@@ -208,7 +208,7 @@ emitted once, when the signal resolves.
 | --- | --- | --- |
 | `reason` | `string` | `'external_abort'`. |
 | `totalDomains` | `number` | Start URLs in the crawl, after deduplication. |
-| `totalPages` | `number` | Always `0` in the current implementation. Count `PageScrapedEvent` for the real total. |
+| `totalPages` | `number` | Pages fetched successfully across all domains when the abort fired. Pages still in flight are not counted. |
 | `wallclockMs` | `number` | Milliseconds from the crawl start to the signal. |
 
 ## StartUrlChosenEvent

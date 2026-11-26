@@ -485,6 +485,10 @@ const makeSpiderService = (config: SpiderConfigService) =>
                 })
               );
 
+              // Pages fetched successfully across every domain and pass of
+              // this call, read by SpiderStoppedEvent at the moment of abort.
+              const crawlPagesScraped = MutableRef.make(0);
+
               // When an externalStopSignal is provided and stopMode === 'interrupt',
               // emit SpiderStoppedEvent as soon as the signal resolves.
               const crawlStopMode: ResolvedStopMode =
@@ -502,7 +506,7 @@ const makeSpiderService = (config: SpiderConfigService) =>
                           new SpiderStoppedEvent({
                             reason: 'external_abort',
                             totalDomains: deduplicatedUrls.length,
-                            totalPages: 0,
+                            totalPages: MutableRef.get(crawlPagesScraped),
                             wallclockMs:
                               DateTime.toEpochMillis(now) - spiderStartMs,
                           })
@@ -743,7 +747,8 @@ const makeSpiderService = (config: SpiderConfigService) =>
                       uaCache,
                       originalUrl,
                       cycleIndex,
-                      passConfig
+                      passConfig,
+                      crawlPagesScraped
                     )
                 );
                 return Effect.all(passEffects, {
@@ -910,7 +915,10 @@ const makeSpiderService = (config: SpiderConfigService) =>
           // Defaults to `0` so the public single-domain entry point keeps
           // existing behaviour.
           cycle: number = 0,
-          activeConfig = config
+          activeConfig = config,
+          // Crawl-wide success counter shared by every `crawlSingle` of one
+          // `crawl()` call; a standalone call gets its own.
+          crawlPagesScraped: MutableRef.MutableRef<number> = MutableRef.make(0)
         ) =>
           Effect.gen(function* () {
             const fetchRetry = yield* activeConfig.getFetchRetry();
@@ -1912,6 +1920,7 @@ const makeSpiderService = (config: SpiderConfigService) =>
                     // Publish result
                     MutableRef.update(pagesAttempted, (n) => n + 1);
                     MutableRef.update(pagesScraped, (n) => n + 1);
+                    MutableRef.update(crawlPagesScraped, (n) => n + 1);
                     const crawlTimestamp = yield* DateTime.now;
                     yield* Queue.offer(
                       resultChannel,

@@ -1,6 +1,6 @@
 # @jambudipa/spider
 
-> Effect-based web crawler for Node.js (>= 20) with typed errors, per-domain worker fibers and typed progress events. For TypeScript developers who build crawlers with Effect v4; `effect` is a peer dependency.
+> Effect-based web crawler for Node.js (22.19 or later) with typed errors, per-domain worker fibers and typed progress events. For TypeScript developers who build crawlers with Effect v4; `effect` is a peer dependency.
 
 Start with `SpiderService.crawl`, configured with `makeSpiderConfig` and provided with a `SpiderConfig` layer and a `SpiderEventSink` layer. Fetch failures arrive in the sink as `CrawlResultError` values, not as Effect failures. Links point at the main branch on GitHub, because the npm package does not ship `docs/`.
 

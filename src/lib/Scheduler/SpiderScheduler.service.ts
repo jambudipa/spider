@@ -423,8 +423,10 @@ export class SpiderSchedulerService extends Context.Service<SpiderSchedulerServi
   }
 ) {
   /**
-   * Builds the scheduler with the repository configuration that controls URL
-   * normalization for deduplication.
+   * Builds the scheduler with the default `SpiderConfig.layer` built in.
+   *
+   * A `SpiderConfig` that the caller provides does not reach this layer, so
+   * URL normalisation for fingerprints always follows the default setting.
    */
   static readonly layer = Layer.effect(
     SpiderSchedulerService,

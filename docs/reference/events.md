@@ -22,7 +22,7 @@ sources: [src/lib/Logging/SpiderEventSink.ts, src/lib/Spider/Spider.service.ts]
 
 | Event class | `_tag` | Emitted |
 | --- | --- | --- |
-| [`SpiderStartEvent`](#spiderstartevent) | `'SpiderStart'` | When `crawl` or `resume` starts |
+| [`SpiderStartEvent`](#spiderstartevent) | `'SpiderStart'` | When `crawl` starts, including the crawl that `resume` runs |
 | [`StartUrlChosenEvent`](#starturlchosenevent) | `'StartUrlChosen'` | Once for each start entry, after probing |
 | [`DomainStartEvent`](#domainstartevent) | `'DomainStart'` | When a domain's crawl starts, in each pass |
 | [`StartUrlRedirectedEvent`](#starturlredirectedevent) | `'StartUrlRedirected'` | When a start URL redirects to another host and the option allows it |
@@ -33,7 +33,7 @@ sources: [src/lib/Logging/SpiderEventSink.ts, src/lib/Spider/Spider.service.ts]
 | [`DomainCompleteEvent`](#domaincompleteevent) | `'DomainComplete'` | Once for each domain in each pass |
 | [`DomainRetryScheduledEvent`](#domainretryscheduledevent) | `'DomainRetryScheduled'` | For each domain chosen for a retry pass |
 | [`SpiderStoppedEvent`](#spiderstoppedevent) | `'SpiderStopped'` | When an external stop signal resolves in interrupt mode |
-| [`SpiderCompleteEvent`](#spidercompleteevent) | `'SpiderComplete'` | When `crawl` or `resume` finishes |
+| [`SpiderCompleteEvent`](#spidercompleteevent) | `'SpiderComplete'` | When `crawl` finishes, including the crawl that `resume` runs |
 | [`SpiderErrorEvent`](#spidererrorevent) | `'SpiderError'` | A worker fiber died with a defect |
 
 Every event class extends `Data.TaggedClass`, so instances have structural equality and a
@@ -162,7 +162,7 @@ Diagnostic messages are not events. They go through the Effect `Logger`; see
 
 ## SpiderStartEvent
 
-The spider started a crawl or a resume.
+The spider started a crawl.
 
 | Field | Type | Contract |
 | --- | --- | --- |
@@ -171,14 +171,13 @@ The spider started a crawl or a resume.
 | Emitted by | `details` keys |
 | --- | --- |
 | `crawl` | `totalUrls`, `urls`, `originalCount`, `deduplicatedCount` |
-| `resume`, at start | `sessionId`, `timestamp` |
-| `resume`, after the state loads | `sessionId`, `pendingUrls`, `timestamp` |
 
-A `resume` that restores URLs calls `crawl`, which emits its own `SpiderStartEvent` too.
+`resume` emits no event of its own. When the saved state has pending requests, `resume`
+calls `crawl` with their URLs, and `crawl` emits this event.
 
 ## SpiderCompleteEvent
 
-The spider finished a crawl or a resume.
+The spider finished a crawl.
 
 | Field | Type | Contract |
 | --- | --- | --- |
@@ -187,7 +186,8 @@ The spider finished a crawl or a resume.
 | Emitted by | `details` keys |
 | --- | --- |
 | `crawl` | `totalDomains` (start entries, counted once across retry passes), `totalPages` (pages scraped, summed across passes) |
-| `resume` | `sessionId`, `urlsProcessed`, `timestamp` |
+
+`resume` emits no event of its own; the crawl that it runs emits this event.
 
 ## SpiderErrorEvent
 

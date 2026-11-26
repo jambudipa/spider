@@ -602,7 +602,12 @@ export class PostgresStorageBackend implements StorageBackend {
 
       const result = yield* Effect.tryPromise({
         try: () =>
-          self.db.query<{ id: string; name: string; created_at: string }>(sql),
+          // The pg driver returns TIMESTAMP as a Date; a client with its type
+          // parser turned off returns the zoneless string, which DateTime
+          // reads as UTC, matching the UTC value saveState writes.
+          self.db.query<{ id: string; name: string; created_at: Date | string }>(
+            sql
+          ),
         catch: (error) =>
           new PersistenceError({
             message: `Failed to list sessions from PostgreSQL: ${error}`,

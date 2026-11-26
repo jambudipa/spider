@@ -47,12 +47,12 @@ semantics.
 | # | Location | Behaviour |
 | --- | --- | --- |
 | 24 | `SpiderService.layer` composition | A `Logger.layer` placed inside `SpiderService.layer`'s `Layer.provide` does not reach crawl logs; it must be provided at the outermost `Effect.provide`. |
-| 25 | `src/lib/Resumability/backends/PostgresStorageBackend.ts:614` | The row type declares `created_at` as `string`; the default `pg` driver returns a `Date`. Since Effect 4.1 a zoneless timestamp string would parse as UTC, which matches how the backend writes it. |
 
 ## Fixed
 
 | Location | Defect | Commit |
 | --- | --- | --- |
+| `src/lib/Resumability/backends/PostgresStorageBackend.ts` (`listSessions`) | #25: the row type declared `created_at` as `string`, but the `pg` driver returns a `Date`. It is now `Date \| string`; both forms decode. Covered by the Postgres round-trip test. | `main` |
 | `src/lib/Resumability/backends/FileStorageBackend.ts:166` (`loadState`), `:522` (`listSessions`) | #3: Saved state did not decode: the JSON schemas had no codec for the `Date` fields, so `loadState` failed and `listSessions` returned `[]`. The schemas now use `Schema.toCodecJson`. Regression tests added. | `main` |
 | `src/lib/Config/SpiderConfig.service.ts:1522` (`getSkipFileExtensions`) | #20: `getSkipFileExtensions` returned the legacy list or `[]`, not the list the filter applied. It now returns the applied list. Regression test added. | `main` |
 | `src/lib/Config/SpiderConfig.service.ts` | #16: `followRedirects`, `respectNoFollow`, `maxConcurrentRequests` and `maxRequestsPerSecondPerDomain` were stored but never read. The first two now act on the crawl; the last two are removed. Regression tests added. | `main` |

@@ -167,8 +167,11 @@ describe('CookiesBasedLogin Scenario Tests - Real Site', () => {
         const initialUrl = test.getPage().url();
         const initialCookies = await test.getPage().context().cookies();
         
-        // Try common test credentials for demo/test sites
+        // Try the site's published credentials first. A wrong pair now
+        // lands on a short 403 JSON body at /api/login, which the loop
+        // below would accept as success because the URL changed.
         const testCredentials = [
+          { username: 'user123', password: 'password' },
           { username: 'admin', password: 'admin' },
           { username: 'test', password: 'test' },
           { username: 'demo', password: 'demo' },
@@ -279,8 +282,8 @@ describe('CookiesBasedLogin Scenario Tests - Real Site', () => {
         
         if (formFields.hasUsername && formFields.hasPassword) {
           // Fill the form with test credentials
-          await test.getPage().fill('input[name*="user"], input[name*="email"], input[type="email"], input[name="username"], input[name="email"]', 'testuser');
-          await test.getPage().fill('input[type="password"]', 'testpass');
+          await test.getPage().fill('input[name*="user"], input[name*="email"], input[type="email"], input[name="username"], input[name="email"]', 'user123');
+          await test.getPage().fill('input[type="password"]', 'password');
           
           if (formFields.hasSubmit) {
             await test.getPage().click('button[type="submit"], input[type="submit"], button[class*="submit"], button[class*="login"]');
@@ -708,7 +711,9 @@ describe('CookiesBasedLogin Scenario Tests - Real Site', () => {
         }
       }
       
-      // Verify page remains functional after error tests
+      // Verify the site remains usable after the error tests. A rejected
+      // login ends on a short 403 JSON body, so reload the login page first.
+      await test.navigateToScenario('/login');
       const finalContent = await test.getPage().content();
       expect(finalContent.length).toBeGreaterThan(500);
       

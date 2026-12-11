@@ -48,6 +48,13 @@ async function authCookie(test: CookieAuthTest) {
   return cookies.find((c) => c.name === 'auth');
 }
 
+/** True when /login shows the signed-in banner, which only a valid auth cookie unlocks. */
+async function isLoggedIn(test: CookieAuthTest) {
+  const page = test.getPage();
+  await page.waitForLoadState('load');
+  return (await page.getByText('Logged in as').count()) > 0;
+}
+
 describe('CookiesBasedLogin Scenario Tests - Real Site', () => {
   let test: CookieAuthTest;
   
@@ -200,73 +207,18 @@ describe('CookiesBasedLogin Scenario Tests - Real Site', () => {
     }
   });
 
-  it('should access protected resources with cookies', async () => {
+  it('should show the secret message only when the auth cookie is sent', async () => {
     try {
-      // First visit login page and attempt authentication
       await test.navigateToScenario('/login');
-      
-      // Attempt login with test credentials
-      try {
-        const usernameField = await test.getPage().$('input[name*="user"], input[name*="email"], input[type="email"]');
-        const passwordField = await test.getPage().$('input[type="password"]');
-        
-        if (usernameField && passwordField) {
-          await usernameField.fill('admin');
-          await passwordField.fill('admin');
-          
-          const submitButton = await test.getPage().$('button[type="submit"], input[type="submit"]');
-          if (submitButton) {
-            await submitButton.click();
-            await test.getPage().waitForTimeout(2000);
-          }
-        }
-      } catch (_error) {
-        // Login attempt failed, continue with analysis
-      }
-      
-      // Try to access potentially protected resources
-      const protectedUrls = [
-        '/dashboard',
-        '/profile', 
-        '/admin',
-        '/account',
-        '/user'
-      ];
-      
-      let accessibleUrls = 0;
-      
-      for (const url of protectedUrls) {
-        try {
-          const response = await test.getPage().goto(`${test.getBaseUrl()}${url}`);
-          
-          if (response && response.status() < 400) {
-            accessibleUrls++;
-            
-            // Check if page content suggests successful access
-            const content = await test.getPage().content();
-            const hasProtectedContent = 
-              content.includes('dashboard') ||
-              content.includes('profile') ||
-              content.includes('welcome') ||
-              !content.includes('login');
-              
-            if (hasProtectedContent) {
-              expect(response.status()).toBeLessThan(400);
-            }
-          }
-        } catch (_error) {
-          // Protected resource not accessible - expected for some URLs
-        }
-      }
-      
-      // At least some basic navigation should work
-      if (accessibleUrls === 0) {
-        // Return to main page and verify basic functionality
-        await test.navigateToScenario('/');
-        const mainPageContent = await test.getPage().content();
-        expect(mainPageContent.length).toBeGreaterThan(1000);
-      }
-      
+      expect(await isLoggedIn(test)).toBe(false);
+
+      await submitLogin(test, VALID_LOGIN.username, VALID_LOGIN.password);
+      expect(await isLoggedIn(test)).toBe(true);
+
+      // The secret is server-rendered from the cookie, so a fresh load of
+      // the page must still show it.
+      await test.navigateToScenario('/login');
+      expect(await isLoggedIn(test)).toBe(true);
     } catch (error) {
       await runEffect(test.handleFailure('access-protected-resources', error as Error));
     }
@@ -328,87 +280,25 @@ describe('CookiesBasedLogin Scenario Tests - Real Site', () => {
     }
   });
 
-  it('should handle logout', async () => {
+  it('should clear the auth cookie when the user logs out', async () => {
     try {
       await test.navigateToScenario('/login');
-      
-      // First, establish some session (even test session)
-      await test.getPage().context().addCookies([
-        {
-          name: 'user_session',
-          value: 'test_session_value',
-          domain: new URL(test.getBaseUrl()).hostname,
-          path: '/',
-          httpOnly: true
-        }
+      await submitLogin(test, VALID_LOGIN.username, VALID_LOGIN.password);
+      expect(await authCookie(test)).toBeDefined();
+
+      // /api/logout answers 302 and expires the auth cookie. Its redirect
+      // target (/auth/login) is a 404 on the site, so the test does not
+      // assert where the browser lands.
+      const page = test.getPage();
+      const [response] = await Promise.all([
+        page.waitForResponse((r) => r.url().endsWith('/api/logout'), { timeout: 15000 }),
+        page.click('a[href$="/api/logout"] >> nth=0'),
       ]);
-      
-      // Look for logout functionality
-      const logoutElements = await test.getPage().$$eval(
-        'a, button, [role="button"]',
-        elements => elements
-          .map(el => ({
-            text: el.textContent?.toLowerCase().trim() || '',
-            href: (el as HTMLAnchorElement).href || '',
-            classAttr: el.getAttribute('class') ?? '',
-            tagName: el.tagName
-          }))
-          .filter(el =>
-            el.text.includes('logout') ||
-            el.text.includes('log out') ||
-            el.text.includes('sign out') ||
-            el.href.includes('logout') ||
-            el.classAttr.includes('logout')
-          )
-      );
-      
-      if (logoutElements.length > 0) {
-        try {
-          // Try to click logout
-          const logoutButton = await test.getPage().$('a:has-text("Logout"), button:has-text("Logout"), a:has-text("Sign Out")');
-          
-          if (logoutButton && await logoutButton.isVisible()) {
-            await logoutButton.click();
-            await test.getPage().waitForTimeout(2000);
-            
-            // Check if cookies were cleared
-            const cookiesAfterLogout = await test.getPage().context().cookies();
-            const sessionCookiesRemaining = cookiesAfterLogout.filter(cookie => 
-              cookie.name.includes('session') || 
-              cookie.name.includes('auth') ||
-              cookie.name === 'user_session'
-            );
-            
-            // Session cookies should be removed or invalidated
-            expect(sessionCookiesRemaining.length).toBeLessThanOrEqual(1);
-            
-            // Should redirect to login or home page
-            const currentUrl = test.getPage().url();
-            expect(currentUrl.includes('login') || currentUrl.includes('home') || currentUrl === test.getBaseUrl() + '/').toBe(true);
-          }
-        } catch (_error) {
-          // Logout button not clickable or doesn't exist
-        }
-      }
-      
-      // Test manual logout by clearing cookies
-      await test.getPage().context().clearCookies();
-      
-      // Verify cookies were cleared
-      const clearedCookies = await test.getPage().context().cookies();
-      expect(clearedCookies).toHaveLength(0);
-      
-      // Navigate to verify session is cleared
-      await test.navigateToScenario('/');
-      const finalCookies = await test.getPage().context().cookies();
-      
-      // Should either have no cookies or only new session cookies
-      const hasOldSessionCookies = finalCookies.some(cookie => 
-        cookie.value === 'test_session_value'
-      );
-      
-      expect(hasOldSessionCookies).toBe(false);
-      
+      expect(response.status()).toBe(302);
+      expect(await authCookie(test)).toBeUndefined();
+
+      await test.navigateToScenario('/login');
+      expect(await isLoggedIn(test)).toBe(false);
     } catch (error) {
       await runEffect(test.handleFailure('handle-logout', error as Error));
     }
@@ -499,168 +389,38 @@ describe('CookiesBasedLogin Scenario Tests - Real Site', () => {
     }
   });
 
-  it('should demonstrate cookie-based session persistence', async () => {
+  it('should keep the session when the user browses to other pages', async () => {
     try {
       await test.navigateToScenario('/login');
-      await test.getPage().waitForLoadState('networkidle');
-      
-      // Get initial session state
-      const initialCookies = await test.getPage().context().cookies();
-      const initialSessionData = await test.getPage().evaluate(() => ({
-        sessionStorageCount: Object.keys(window.sessionStorage).length,
-        localStorageCount: Object.keys(window.localStorage).length,
-        cookieCount: document.cookie.split(';').filter(c => c.trim()).length
-      }));
-      
-      console.log('Initial session state:', { 
-        cookies: initialCookies.length, 
-        ...initialSessionData 
-      });
-      
-      // Navigate to different pages to test session persistence
-      const testPages = ['/login', '/', '/products'];
-      const sessionStates = [];
-      
-      for (const page of testPages) {
-        try {
-          await test.navigateToScenario(page);
-          await test.getPage().waitForLoadState('networkidle');
-          
-          const cookies = await test.getPage().context().cookies();
-          const sessionInfo = await test.getPage().evaluate(() => ({
-            url: window.location.href,
-            cookieCount: document.cookie.split(';').filter(c => c.trim()).length,
-            hasSessionCookies: document.cookie.toLowerCase().includes('session') ||
-                              document.cookie.toLowerCase().includes('sess'),
-            title: document.title
-          }));
-          
-          sessionStates.push({
-            page,
-            cookies: cookies.length,
-            ...sessionInfo
-          });
-          
-        } catch (navError) {
-          console.log(`Navigation to ${page} failed:`, navError);
-        }
+      await submitLogin(test, VALID_LOGIN.username, VALID_LOGIN.password);
+      const before = await authCookie(test);
+      expect(before).toBeDefined();
+
+      for (const path of ['/', '/products']) {
+        await test.navigateToScenario(path);
+        expect((await authCookie(test))?.value).toBe(before?.value);
       }
-      
-      console.log('Session persistence test:', sessionStates);
-      
-      // Verify session consistency
-      expect(sessionStates.length).toBeGreaterThan(0);
-      
-      // Check that cookies persist across navigation
-      const cookieCounts = sessionStates.map(s => s.cookies);
-      const maxCookies = Math.max(...cookieCounts);
-      const minCookies = Math.min(...cookieCounts);
-      
-      // Cookie count should be relatively stable (allowing for new session cookies)
-      expect(maxCookies - minCookies).toBeLessThanOrEqual(5);
-      
-      // Verify final page is functional
-      const finalPageContent = await test.getPage().content();
-      expect(finalPageContent.length).toBeGreaterThan(500);
-      
+
+      await test.navigateToScenario('/login');
+      expect(await isLoggedIn(test)).toBe(true);
     } catch (error) {
       await runEffect(test.handleFailure('cookie-session-persistence', error as Error));
     }
   });
 
-  it('should test cross-page authentication state', async () => {
+  it('should send the auth cookie with requests to other pages', async () => {
     try {
-      // Start at login page
       await test.navigateToScenario('/login');
-      await test.getPage().waitForLoadState('networkidle');
-      
-      // Attempt login with test credentials
-      const loginAttempted = await test.getPage().evaluate(async () => {
-        const usernameField = document.querySelector('input[name*="user"], input[name*="email"], input[type="email"], input[name="username"], input[name="email"]') as HTMLInputElement;
-        const passwordField = document.querySelector('input[type="password"]') as HTMLInputElement;
-        
-        if (usernameField && passwordField) {
-          usernameField.value = 'testuser';
-          passwordField.value = 'testpass';
-          
-          const submitButton = document.querySelector('button[type="submit"], input[type="submit"]') as HTMLElement;
-          if (submitButton) {
-            submitButton.click();
-            return true;
-          } else {
-            // Try enter key
-            passwordField.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
-            return true;
-          }
-        }
-        return false;
-      });
-      
-      if (loginAttempted) {
-        await test.getPage().waitForTimeout(3000);
+      await submitLogin(test, VALID_LOGIN.username, VALID_LOGIN.password);
+      const cookie = await authCookie(test);
+      expect(cookie).toBeDefined();
+
+      for (const path of ['/', '/products']) {
+        const response = await test.getPage().goto(`${test.getBaseUrl()}${path}`);
+        expect(response?.status()).toBeLessThan(400);
+        const sentCookies = (await response?.request().allHeaders())?.cookie ?? '';
+        expect(sentCookies).toContain(`auth=${cookie?.value}`);
       }
-      
-      // Test authentication state across different pages
-      const authStateTests = [
-        { path: '/', expectAuth: false }, // Home page - usually public
-        { path: '/products', expectAuth: false }, // Product listing - usually public
-        { path: '/profile', expectAuth: true }, // Profile - usually protected
-        { path: '/dashboard', expectAuth: true } // Dashboard - usually protected
-      ];
-      
-      const authResults = [];
-      
-      for (const testCase of authStateTests) {
-        try {
-          const response = await test.getPage().goto(`${test.getBaseUrl()}${testCase.path}`);
-          await test.getPage().waitForTimeout(1000);
-          
-          const authState = await test.getPage().evaluate(() => ({
-            url: window.location.href,
-            title: document.title,
-            hasLoginForm: !!document.querySelector('input[type="password"]'),
-            hasAuthenticatedContent: document.body.textContent?.toLowerCase().includes('welcome') ||
-                                   document.body.textContent?.toLowerCase().includes('dashboard') ||
-                                   document.body.textContent?.toLowerCase().includes('profile'),
-            redirectedToLogin: window.location.href.includes('login'),
-            statusCode: 200 // Default assumption
-          }));
-          
-          authResults.push({
-            ...testCase,
-            ...authState,
-            responseStatus: response?.status() ?? 200
-          });
-          
-        } catch (navError) {
-          authResults.push({
-            ...testCase,
-            error: navError instanceof Error ? navError.message : String(navError),
-            accessible: false
-          });
-        }
-      }
-      
-      console.log('Cross-page authentication test results:', authResults);
-      
-      // Verify we could test at least some pages
-      expect(authResults.length).toBeGreaterThan(0);
-      
-      // Verify that at least some pages are accessible
-      const accessiblePages = authResults.filter(r => !('error' in r) && 'responseStatus' in r && r.responseStatus < 400);
-      expect(accessiblePages.length).toBeGreaterThan(0);
-      
-      // Verify final page state - handle 404 pages gracefully
-      const finalContent = await test.getPage().content();
-      const _currentUrl = test.getPage().url();
-      
-      // If we're on a valid page, expect substantial content; if 404, content may be minimal
-      if (!authResults.some(r => 'responseStatus' in r && r.responseStatus === 404)) {
-        expect(finalContent.length).toBeGreaterThan(500);
-      } else {
-        expect(finalContent.length).toBeGreaterThan(50); // Just verify page loaded
-      }
-      
     } catch (error) {
       await runEffect(test.handleFailure('cross-page-auth-state', error as Error));
     }

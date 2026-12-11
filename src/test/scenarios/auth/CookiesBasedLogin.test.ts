@@ -20,6 +20,34 @@ class CookieAuthTest extends AuthScenarioBase {
   }
 }
 
+/** The credentials web-scraping.dev publishes for its cookie-login scenario. */
+const VALID_LOGIN = { username: 'user123', password: 'password' } as const;
+
+/**
+ * Fills and submits the /login form, and returns the server's answer to the
+ * POST at /api/login: 302 for a correct login, 403 for a wrong one.
+ */
+async function submitLogin(test: CookieAuthTest, username: string, password: string) {
+  const page = test.getPage();
+  await page.fill('input[name="username"]', username);
+  await page.fill('input[type="password"]', password);
+  const [response] = await Promise.all([
+    page.waitForResponse(
+      (r) => r.url().endsWith('/api/login') && r.request().method() === 'POST',
+      { timeout: 15000 },
+    ),
+    page.click('button[type="submit"]'),
+  ]);
+  await page.waitForLoadState('load');
+  return response;
+}
+
+/** Returns the session cookie the site sets on a correct login, if present. */
+async function authCookie(test: CookieAuthTest) {
+  const cookies = await test.getPage().context().cookies();
+  return cookies.find((c) => c.name === 'auth');
+}
+
 describe('CookiesBasedLogin Scenario Tests - Real Site', () => {
   let test: CookieAuthTest;
   
@@ -139,229 +167,34 @@ describe('CookiesBasedLogin Scenario Tests - Real Site', () => {
     }
   });
 
-  it('should handle login submission', async () => {
+  it('should log in when the published credentials are submitted', async () => {
     try {
       await test.navigateToScenario('/login');
-      await test.getPage().waitForLoadState('networkidle');
-      
-      // Enhanced form field detection
-      const formElements = await test.getPage().evaluate(() => {
-        const usernameField = document.querySelector('input[name*="user"], input[name*="email"], input[type="email"], input[name="username"], input[name="email"]');
-        const passwordField = document.querySelector('input[type="password"]');
-        const submitButton = document.querySelector('button[type="submit"], input[type="submit"], button[class*="submit"], button[class*="login"]');
-        
-        return {
-          hasUsernameField: !!usernameField,
-          hasPasswordField: !!passwordField,
-          hasSubmitButton: !!submitButton,
-          usernameSelector: usernameField ? usernameField.outerHTML : null,
-          passwordSelector: passwordField ? passwordField.outerHTML : null,
-          submitSelector: submitButton ? submitButton.outerHTML : null
-        };
-      });
+      const response = await submitLogin(test, VALID_LOGIN.username, VALID_LOGIN.password);
 
-      console.log('Form elements found:', formElements);
-
-      if (formElements.hasUsernameField && formElements.hasPasswordField) {
-        // Get initial state
-        const initialUrl = test.getPage().url();
-        const initialCookies = await test.getPage().context().cookies();
-        
-        // Try the site's published credentials first. A wrong pair now
-        // lands on a short 403 JSON body at /api/login, which the loop
-        // below would accept as success because the URL changed.
-        const testCredentials = [
-          { username: 'user123', password: 'password' },
-          { username: 'admin', password: 'admin' },
-          { username: 'test', password: 'test' },
-          { username: 'demo', password: 'demo' },
-          { username: 'user', password: 'password' },
-          { username: 'testuser', password: 'testpass' }
-        ];
-        
-        let loginAttemptMade = false;
-        
-        for (const creds of testCredentials) {
-          try {
-            // Clear and fill the form
-            await test.getPage().fill('input[name*="user"], input[name*="email"], input[type="email"], input[name="username"], input[name="email"]', creds.username);
-            await test.getPage().fill('input[type="password"]', creds.password);
-            
-            // Prepare to monitor changes
-            const navigationPromise = test.getPage().waitForURL('**/*', { timeout: 10000 }).catch(() => null);
-            
-            // Submit the form
-            if (formElements.hasSubmitButton) {
-              await test.getPage().click('button[type="submit"], input[type="submit"], button[class*="submit"], button[class*="login"]');
-            } else {
-              // Try pressing Enter on password field
-              await test.getPage().press('input[type="password"]', 'Enter');
-            }
-            
-            loginAttemptMade = true;
-            
-            // Wait for potential navigation or response
-            await Promise.race([
-              navigationPromise,
-              test.getPage().waitForTimeout(3000)
-            ]);
-            
-            // Check the results
-            const currentUrl = test.getPage().url();
-            const currentCookies = await test.getPage().context().cookies();
-            
-            // Success indicators
-            const urlChanged = currentUrl !== initialUrl;
-            const cookiesAdded = currentCookies.length > initialCookies.length;
-            const redirectedFromLogin = !currentUrl.includes('/login');
-            
-            console.log(`Login attempt with ${creds.username}:`, {
-              urlChanged,
-              cookiesAdded,
-              redirectedFromLogin,
-              currentUrl,
-              cookieCount: currentCookies.length
-            });
-            
-            // If we see any positive indicators, consider it successful
-            if (urlChanged || cookiesAdded || redirectedFromLogin) {
-              expect(loginAttemptMade).toBe(true);
-              break;
-            }
-            
-          } catch (attemptError) {
-            console.log(`Login attempt failed for ${creds.username}:`, attemptError);
-            continue;
-          }
-        }
-        
-        // Verify that at least one login attempt was made
-        expect(loginAttemptMade).toBe(true);
-        
-        // Check final state
-        const _finalUrl = test.getPage().url();
-        const finalCookies = await test.getPage().context().cookies();
-        
-        // At minimum, verify page is still functional
-        const pageContent = await test.getPage().content();
-        expect(pageContent.length).toBeGreaterThan(500);
-        
-        // Verify cookies exist (session or auth)
-        expect(finalCookies.length).toBeGreaterThanOrEqual(0);
-        
-      } else {
-        // Form elements not found - still verify page loaded
-        const pageContent = await test.getPage().content();
-        expect(pageContent.length).toBeGreaterThan(1000);
-        
-        // Log what we found instead
-        console.log('Login form elements not found, but page loaded successfully');
-      }
-      
+      // A correct login answers 302 and sets the auth cookie; the browser
+      // then follows the redirect back to /login, which shows the session.
+      expect(response.status()).toBe(302);
+      expect(test.getPage().url()).toBe(`${test.getBaseUrl()}/login`);
+      expect(await authCookie(test)).toBeDefined();
+      await test.getPage().getByText('Logged in as').waitFor({ timeout: 10000 });
     } catch (error) {
       await runEffect(test.handleFailure('handle-login-submission', error as Error));
     }
   });
 
-  it('should store authentication cookies', async () => {
+  it('should store the auth cookie when the login succeeds', async () => {
     try {
       await test.navigateToScenario('/login');
-      await test.getPage().waitForLoadState('networkidle');
-      
-      // Get initial cookies
-      const initialCookies = await test.getPage().context().cookies();
-      console.log('Initial cookies:', initialCookies.map(c => ({ name: c.name, domain: c.domain })));
-      
-      // Try to perform login (even if unsuccessful, might set session cookies)
-      try {
-        const formFields = await test.getPage().evaluate(() => ({
-          hasUsername: !!document.querySelector('input[name*="user"], input[name*="email"], input[type="email"], input[name="username"], input[name="email"]'),
-          hasPassword: !!document.querySelector('input[type="password"]'),
-          hasSubmit: !!document.querySelector('button[type="submit"], input[type="submit"], button[class*="submit"], button[class*="login"]')
-        }));
-        
-        if (formFields.hasUsername && formFields.hasPassword) {
-          // Fill the form with test credentials
-          await test.getPage().fill('input[name*="user"], input[name*="email"], input[type="email"], input[name="username"], input[name="email"]', 'user123');
-          await test.getPage().fill('input[type="password"]', 'password');
-          
-          if (formFields.hasSubmit) {
-            await test.getPage().click('button[type="submit"], input[type="submit"], button[class*="submit"], button[class*="login"]');
-          } else {
-            await test.getPage().press('input[type="password"]', 'Enter');
-          }
-          
-          // Wait for potential response
-          await test.getPage().waitForTimeout(3000);
-        }
-      } catch (error) {
-        console.log('Login attempt failed, continuing with cookie analysis:', error);
-      }
-      
-      // Get cookies after login attempt
-      const finalCookies = await test.getPage().context().cookies();
-      console.log('Final cookies:', finalCookies.map(c => ({ 
-        name: c.name, 
-        domain: c.domain, 
-        httpOnly: c.httpOnly, 
-        secure: c.secure,
-        sameSite: c.sameSite
-      })));
-      
-      // Analyze cookie characteristics
-      const sessionCookies = finalCookies.filter(cookie => 
-        cookie.name.toLowerCase().includes('session') ||
-        cookie.name.toLowerCase().includes('sess') ||
-        cookie.name.toLowerCase().includes('sid')
-      );
-      
-      const authCookies = finalCookies.filter(cookie => 
-        cookie.name.toLowerCase().includes('auth') ||
-        cookie.name.toLowerCase().includes('token') ||
-        cookie.name.toLowerCase().includes('login') ||
-        cookie.name.toLowerCase().includes('user')
-      );
-      
-      const securityCookies = finalCookies.filter(cookie => 
-        cookie.httpOnly || cookie.secure
-      );
-      
-      // Verify we have some form of cookies (most web apps set at least session cookies)
-      expect(finalCookies.length).toBeGreaterThanOrEqual(0);
-      
-      if (finalCookies.length > 0) {
-        // Validate cookie structure
-        finalCookies.forEach(cookie => {
-          expect(cookie.name).toBeTruthy();
-          expect(cookie.domain).toBeTruthy();
-          expect(typeof cookie.value).toBe('string');
-          expect(['Strict', 'Lax', 'None', undefined]).toContain(cookie.sameSite);
-        });
-        
-        // Log cookie analysis
-        console.log('Cookie analysis:', {
-          total: finalCookies.length,
-          session: sessionCookies.length,
-          auth: authCookies.length,
-          secure: securityCookies.length,
-          newCookies: finalCookies.length - initialCookies.length
-        });
-        
-        // If we have security-related cookies, they should have proper security attributes
-        if (authCookies.length > 0 || sessionCookies.length > 0) {
-          const secureCookies = [...authCookies, ...sessionCookies].filter(c => 
-            c.httpOnly || c.secure || c.sameSite !== undefined
-          );
-          
-          // At least some auth/session cookies should have security attributes
-          expect(secureCookies.length).toBeGreaterThanOrEqual(0);
-        }
-      }
-      
-      // Always verify the page is functional
-      const pageContent = await test.getPage().content();
-      expect(pageContent.length).toBeGreaterThan(500);
-      
+      expect(await authCookie(test)).toBeUndefined();
+
+      await submitLogin(test, VALID_LOGIN.username, VALID_LOGIN.password);
+
+      const cookie = await authCookie(test);
+      expect(cookie).toBeDefined();
+      expect(cookie?.value).not.toBe('');
+      expect(cookie?.path).toBe('/');
+      expect(cookie?.sameSite).toBe('Lax');
     } catch (error) {
       await runEffect(test.handleFailure('store-auth-cookies', error as Error));
     }
@@ -644,79 +477,23 @@ describe('CookiesBasedLogin Scenario Tests - Real Site', () => {
     }
   });
 
-  it('should handle authentication errors gracefully', async () => {
+  it('should reject the login when the credentials are wrong', async () => {
     try {
-      await test.navigateToScenario('/login');
-      await test.getPage().waitForLoadState('networkidle');
-      
-      // Test with obviously invalid credentials
-      const invalidCredentials = [
+      const wrongCredentials = [
         { username: 'invalid_user_12345', password: 'wrong_password_67890' },
-        { username: '', password: '' },
-        { username: 'admin', password: '' },
-        { username: '', password: 'password' }
+        { username: VALID_LOGIN.username, password: 'wrong_password_67890' },
       ];
-      
-      let _errorHandlingTested = false;
-      
-      for (const creds of invalidCredentials) {
-        try {
-          // Check if form exists
-          const hasForm = await test.getPage().evaluate(() => 
-            !!document.querySelector('input[type="password"]')
-          );
-          
-          if (!hasForm) break;
-          
-          // Fill form with invalid credentials
-          await test.getPage().fill('input[name*="user"], input[name*="email"], input[type="email"], input[name="username"], input[name="email"]', creds.username);
-          await test.getPage().fill('input[type="password"]', creds.password);
-          
-          const _initialUrl = test.getPage().url();
-          
-          // Submit form
-          await test.getPage().press('input[type="password"]', 'Enter');
-          await test.getPage().waitForTimeout(2000);
-          
-          // Check for error handling
-          const _currentUrl = test.getPage().url();
-          const _pageContent = await test.getPage().content();
-          
-          // Look for error indicators
-          const errorIndicators = await test.getPage().evaluate(() => {
-            const content = document.body.textContent?.toLowerCase() || '';
-            return {
-              hasErrorMessage: content.includes('error') || 
-                              content.includes('invalid') || 
-                              content.includes('incorrect') ||
-                              content.includes('failed'),
-              hasErrorClass: !!document.querySelector('.error, .alert, .warning, [class*="error"]'),
-              staysOnLoginPage: window.location.href.includes('login'),
-              pageResponsive: document.body.textContent.length > 100
-            };
-          });
-          
-          console.log(`Error handling test with ${creds.username}:`, errorIndicators);
-          
-          // Verify error handling
-          expect(errorIndicators.pageResponsive).toBe(true);
-          
-          // Most login systems should either show error or stay on login page
-          if (errorIndicators.hasErrorMessage || errorIndicators.staysOnLoginPage) {
-            _errorHandlingTested = true;
-          }
-          
-        } catch (attemptError) {
-          console.log('Error handling test failed:', attemptError);
-        }
+
+      for (const creds of wrongCredentials) {
+        await test.navigateToScenario('/login');
+        const response = await submitLogin(test, creds.username, creds.password);
+
+        // A rejected login answers 403 with a JSON error and sets no cookie.
+        expect(response.status()).toBe(403);
+        const body = (await response.json()) as { detail?: { error?: string } };
+        expect(body.detail?.error).toBe('invalid login credentials');
+        expect(await authCookie(test)).toBeUndefined();
       }
-      
-      // Verify the site remains usable after the error tests. A rejected
-      // login ends on a short 403 JSON body, so reload the login page first.
-      await test.navigateToScenario('/login');
-      const finalContent = await test.getPage().content();
-      expect(finalContent.length).toBeGreaterThan(500);
-      
     } catch (error) {
       await runEffect(test.handleFailure('handle-auth-errors', error as Error));
     }
